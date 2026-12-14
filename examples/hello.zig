@@ -1,5 +1,5 @@
 //! A hard-coded test app for the host loop: one activity with a counter
-//! window and an ImPlot-free UI.
+//! window.
 //!
 //!     zig build run-hello -- --frames 120
 

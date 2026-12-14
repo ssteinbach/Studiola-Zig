@@ -303,6 +303,43 @@ pub fn orchestrator_smoke_test(
     options.all_check_step.dependOn(&smoke.step);
 }
 
+/// Installs the shared libraries a Studiola executable loads (LabRavenCore
+/// and
+/// LabGL's labgl, rgfw, imgui, implot and zlgl dylibs) into <prefix>/lib and
+/// gives `exe` an rpath to them, so it runs from <prefix>/bin from any
+/// directory.
+pub fn install_runtime_libraries(
+    b: *std.Build,
+    exe: *std.Build.Step.Compile,
+    meshulalab: *std.Build.Dependency,
+    labgl: *std.Build.Dependency,
+) void
+{
+    b.installArtifact(meshulalab.artifact("LabRavenCore"));
+    for (
+        [_][]const u8{
+            "labgl",
+            "labgl_rgfw",
+            "labgl_imgui",
+            "labgl_implot",
+            "zlgl",
+        },
+    ) |name|
+    {
+        b.installArtifact(labgl.artifact(name));
+    }
+    if (exe.rootModuleTarget().os.tag.isDarwin())
+    {
+        b.installArtifact(labgl.artifact("labgl_metal_window"));
+    }
+    exe.root_module.addRPathSpecial(
+        if (exe.rootModuleTarget().os.tag.isDarwin()) (
+            "@executable_path/../lib"
+        )
+        else "$ORIGIN/../lib",
+    );
+}
+
 /// An executable that uses the `studiola` module, with install and run steps
 /// (`run-<name>`; arguments after `--` are passed through).
 pub fn example_executable(
@@ -312,6 +349,8 @@ pub fn example_executable(
     comptime main_file_name: []const u8,
     options: Options,
     studiola: *std.Build.Module,
+    meshulalab: *std.Build.Dependency,
+    labgl: *std.Build.Dependency,
 ) *std.Build.Step.Compile
 {
     const exe = b.addExecutable(
@@ -329,6 +368,8 @@ pub fn example_executable(
             ),
         },
     );
+
+    install_runtime_libraries(b, exe, meshulalab, labgl);
 
     const install_exe_step = b.addInstallArtifact(exe, .{});
     const install_step = b.step(
@@ -444,6 +485,8 @@ pub fn build(
         "examples/hello.zig",
         options,
         studiola,
+        meshulalab,
+        labgl,
     );
 
     // Opens a window for a few frames and exits 0. Not part of `test`: it

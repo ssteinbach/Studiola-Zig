@@ -29,6 +29,7 @@ const zlgl = @import("zlgl");
 const abi = @import("abi.zig");
 
 const zgui = zlgl.zgui;
+const zplot = zlgl.zplot;
 const c = zlgl.c;
 
 pub const Options = struct {
@@ -50,6 +51,10 @@ pub const Options = struct {
 /// The exit code `main` returns when the host fails to start.
 pub const EXIT_FAILURE: u8 = 1;
 
+/// Set by the first `main` call. The LabApp, ImGui and ImPlot are process
+/// singletons, so a second app in one process is refused.
+var has_run: bool = false;
+
 /// One registered activity, type-erased for cleanup.
 const Registered = struct {
     ptr: *anyopaque,
@@ -66,6 +71,16 @@ pub fn main(
     options: Options,
 ) u8
 {
+    if (has_run)
+    {
+        std.log.err(
+            "studiola: app_wrapper.main can run once per process",
+            .{},
+        );
+        return EXIT_FAILURE;
+    }
+    has_run = true;
+
     const tuple = if (comptime is_tuple(@TypeOf(activities))) activities
     else .{activities};
     const Runner = RunnerFor(@TypeOf(tuple));
@@ -95,6 +110,8 @@ fn RunnerFor(
         var registered: [count]?Registered = @splat(null);
         var frames: u32 = 0;
         var failed: bool = false;
+        /// on_init ran to completion
+        var initialized: bool = false;
 
         fn run(
             gpa: std.mem.Allocator,
@@ -107,8 +124,9 @@ fn RunnerFor(
             options = opts;
             frames = 0;
             failed = false;
+            initialized = false;
 
-            zlgl.app.run(
+            const window_ok = zlgl.app.run(
                 .{
                     .title = opts.title.ptr,
                     .width = opts.size[0],
@@ -120,6 +138,11 @@ fn RunnerFor(
                 },
             );
 
+            if (window_ok == false)
+            {
+                std.log.err("studiola: could not create the window", .{});
+                return EXIT_FAILURE;
+            }
             return if (failed) EXIT_FAILURE else 0;
         }
 
@@ -162,6 +185,10 @@ fn RunnerFor(
                 };
                 if (reg.register_with(orch) == false)
                 {
+                    std.log.err(
+                        "studiola: could not register activity {s}",
+                        .{reg.owned_name},
+                    );
                     failed = true;
                     return;
                 }
@@ -228,6 +255,7 @@ fn RunnerFor(
             // The orchestrator calls into activities while it shuts down, so
             // the registrations (callback contexts) outlive it.
             abi.lab_app_destroy();
+            zplot.deinit();
 
             for (&registered)
                 |*maybe_reg|

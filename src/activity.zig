@@ -10,7 +10,7 @@
 //!     };
 //!     const reg = try act.register(allocator);
 //!     _ = reg.register_with(orch);
-//!     ... run, then lab_orchestrator_destroy(orch) ...
+//!     ... run, then lab_app_destroy() ...
 //!     reg.destroy(); // only after the orchestrator is gone
 //!
 //! The `LabActivity` callbacks receive `instance`; it points at a heap
@@ -24,7 +24,7 @@
 //! its own `Activity` subclass the instance and forwards each callback to the
 //! Zig table with the Zig context. It copies the table, so only the
 //! Registration (context) and `state` must outlive the orchestrator: destroy
-//! the Registration after `lab_orchestrator_destroy`. `state` stays owned by
+//! the Registration after the orchestrator is destroyed (`lab_app_destroy`). `state` stays owned by
 //! the caller.
 
 const std = @import("std");
