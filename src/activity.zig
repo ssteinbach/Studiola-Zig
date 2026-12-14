@@ -47,17 +47,46 @@ pub fn Activity(
         name: [:0]const u8,
         state: *T,
 
-        draw: ?*const fn (*T, *const ViewInteraction) void = null,
-        update: ?*const fn (*T, f32) void = null,
-        activate: ?*const fn (*T) void = null,
-        deactivate: ?*const fn (*T) void = null,
-        menu: ?*const fn (*T) void = null,
-        toolbar: ?*const fn (*T) void = null,
-        render: ?*const fn (*T, *const ViewInteraction) void = null,
-        hover_bid: ?*const fn (*T, *const ViewInteraction) i32 = null,
-        hovering: ?*const fn (*T, *const ViewInteraction) void = null,
-        drag_bid: ?*const fn (*T, *const ViewInteraction) i32 = null,
-        dragging: ?*const fn (*T, *const ViewInteraction) void = null,
+        draw: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) void = null,
+        update: ?*const fn (
+            *T,
+            f32,
+        ) void = null,
+        activate: ?*const fn (
+            *T,
+        ) void = null,
+        deactivate: ?*const fn (
+            *T,
+        ) void = null,
+        menu: ?*const fn (
+            *T,
+        ) void = null,
+        toolbar: ?*const fn (
+            *T,
+        ) void = null,
+        render: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) void = null,
+        hover_bid: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) i32 = null,
+        hovering: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) void = null,
+        drag_bid: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) i32 = null,
+        dragging: ?*const fn (
+            *T,
+            *const ViewInteraction,
+        ) void = null,
         /// Copied on register.
         documentation: ?[:0]const u8 = null,
 
@@ -120,7 +149,8 @@ pub fn Activity(
             const maybe_doc: ?[:0]u8 = if (self.documentation)
                 |doc|
                 try allocator.dupeSentinel(u8, doc, 0)
-            else null;
+            else
+                null;
 
             reg.* = .{
                 .allocator = allocator,
@@ -129,15 +159,18 @@ pub fn Activity(
                 .maybe_owned_documentation = maybe_doc,
                 .lab_activity = .{
                     .instance = reg,
-                    .Activate = if (self.activate != null) Thunks.activate else null,
+                    .Activate = if (self.activate != null) Thunks.activate
+                    else null,
                     .Deactivate = (
-                        if (self.deactivate != null) Thunks.deactivate else null
+                        if (self.deactivate != null) Thunks.deactivate
+                        else null
                     ),
                     .Update = if (self.update != null) Thunks.update else null,
                     .Render = if (self.render != null) Thunks.render else null,
                     .RunUI = if (self.draw != null) Thunks.draw else null,
                     .Menu = if (self.menu != null) Thunks.menu else null,
-                    .ToolBar = if (self.toolbar != null) Thunks.toolbar else null,
+                    .ToolBar = if (self.toolbar != null) Thunks.toolbar
+                    else null,
                     .ViewportHoverBid = (
                         if (self.hover_bid != null) Thunks.hover_bid else null
                     ),
@@ -180,7 +213,11 @@ pub fn Activity(
             ) callconv(.c) void
             {
                 const r = from(instance);
-                if (r.fns.activate) |f| f(r.fns.state);
+                if (r.fns.activate)
+                    |f|
+                {
+                    f(r.fns.state);
+                }
             }
 
             fn deactivate(
@@ -188,7 +225,11 @@ pub fn Activity(
             ) callconv(.c) void
             {
                 const r = from(instance);
-                if (r.fns.deactivate) |f| f(r.fns.state);
+                if (r.fns.deactivate)
+                    |f|
+                {
+                    f(r.fns.state);
+                }
             }
 
             fn update(
@@ -284,18 +325,23 @@ pub fn Activity(
             ) callconv(.c) ?[*:0]const u8
             {
                 const r = from(instance);
-                return if (r.maybe_owned_documentation)
-                    |doc|
-                    doc.ptr
-                else null;
+                return (
+                    if (r.maybe_owned_documentation)
+                        |doc|
+                        doc.ptr
+                    else
+                        null
+                );
             }
 
-            fn abi_version() callconv(.c) c_int
+            fn abi_version(
+            ) callconv(.c) c_int
             {
                 return ACTIVITY_ABI_VERSION;
             }
 
-            fn provenance() callconv(.c) ?[*:0]const u8
+            fn provenance(
+            ) callconv(.c) ?[*:0]const u8
             {
                 return "studiola-zig";
             }
@@ -345,13 +391,16 @@ const Counter = struct {
     }
 };
 
-test "Activity: only provided callbacks get thunks" {
+test "Activity: only provided callbacks get thunks"
+{
     var counter: Counter = .{};
-    const reg = try (Activity(Counter){
-        .name = "Counter",
-        .state = &counter,
-        .draw = Counter.draw,
-    }).register(std.testing.allocator);
+    const reg = try (
+        Activity(Counter){
+            .name = "Counter",
+            .state = &counter,
+            .draw = Counter.draw,
+        }
+    ).register(std.testing.allocator);
     defer reg.destroy();
 
     const lab = reg.lab();
@@ -366,17 +415,20 @@ test "Activity: only provided callbacks get thunks" {
     try std.testing.expectEqualStrings("Counter", std.mem.span(lab.name.?));
 }
 
-test "Activity: thunks dispatch to the typed state without a window" {
+test "Activity: thunks dispatch to the typed state without a window"
+{
     var counter: Counter = .{};
-    const reg = try (Activity(Counter){
-        .name = "Counter",
-        .state = &counter,
-        .draw = Counter.draw,
-        .update = Counter.update,
-        .activate = Counter.activate,
-        .hover_bid = Counter.hover,
-        .documentation = "counts frames",
-    }).register(std.testing.allocator);
+    const reg = try (
+        Activity(Counter){
+            .name = "Counter",
+            .state = &counter,
+            .draw = Counter.draw,
+            .update = Counter.update,
+            .activate = Counter.activate,
+            .hover_bid = Counter.hover,
+            .documentation = "counts frames",
+        }
+    ).register(std.testing.allocator);
     defer reg.destroy();
 
     const lab = reg.lab();
@@ -393,28 +445,35 @@ test "Activity: thunks dispatch to the typed state without a window" {
     try std.testing.expectEqual(@as(u32, 1), counter.updates);
     try std.testing.expectEqual(@as(f32, 0.25), counter.last_dt);
     try std.testing.expectEqual(@as(f32, 7), counter.last_x);
-    try std.testing.expectEqual(@as(c_int, 7), lab.ViewportHoverBid.?(lab.instance, &vi));
+    try std.testing.expectEqual(
+        @as(c_int, 7),
+        lab.ViewportHoverBid.?(lab.instance, &vi),
+    );
     try std.testing.expectEqualStrings(
         "counts frames",
         std.mem.span(lab.Documentation.?(lab.instance).?),
     );
 }
 
-test "Activity: name and documentation are copied" {
+test "Activity: name and documentation are copied"
+{
     var counter: Counter = .{};
     var name_buf = "Temp".*;
-    const name: [:0]const u8 = name_buf[0..4 :0];
-    const reg = try (Activity(Counter){
-        .name = name,
-        .state = &counter,
-    }).register(std.testing.allocator);
+    const name: [:0]const u8 = name_buf[0..4:0];
+    const reg = try (
+        Activity(Counter){
+            .name = name,
+            .state = &counter,
+        }
+    ).register(std.testing.allocator);
     defer reg.destroy();
 
     name_buf[0] = 'X';
     try std.testing.expectEqualStrings("Temp", std.mem.span(reg.lab().name.?));
 }
 
-test "Activity: allocation failure leaks nothing" {
+test "Activity: allocation failure leaks nothing"
+{
     var counter: Counter = .{};
     var failing = std.testing.FailingAllocator.init(
         std.testing.allocator,
@@ -422,9 +481,11 @@ test "Activity: allocation failure leaks nothing" {
     );
     try std.testing.expectError(
         error.OutOfMemory,
-        (Activity(Counter){
-            .name = "Counter",
-            .state = &counter,
-        }).register(failing.allocator()),
+        (
+            Activity(Counter){
+                .name = "Counter",
+                .state = &counter,
+            }
+        ).register(failing.allocator()),
     );
 }

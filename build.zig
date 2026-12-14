@@ -104,8 +104,7 @@ pub fn module_with_tests_and_artifact(
     );
 
     // unit tests for the module
-    const mod_unit_tests = unit_tests:
-    {
+    const mod_unit_tests = unit_tests: {
         const mod_unit_tests = opts.b.addTest(
             .{
                 .name = "test-" ++ name,
@@ -274,7 +273,6 @@ pub fn build(
             "test-filter",
             "filter for tests to run",
         ) orelse null,
-
         // steps
         .test_step = b.step(
             "test",
@@ -296,10 +294,7 @@ pub fn build(
         build_options.addOption(
             []const u8,
             "hash",
-            (
-                rev_HEAD(b.allocator, b.graph.io)
-                catch "COULDNT READ HASH"
-            ),
+            (rev_HEAD(b.allocator, b.graph.io) catch "COULDNT READ HASH"),
         );
     }
 

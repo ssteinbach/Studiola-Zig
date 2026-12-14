@@ -36,24 +36,37 @@ pub const Activity = extern struct {
     instance: ?*anyopaque = null,
 
     // Lifecycle
-    Activate: ?*const fn (?*anyopaque) callconv(.c) void = null,
-    Deactivate: ?*const fn (?*anyopaque) callconv(.c) void = null,
-    Update: ?*const fn (?*anyopaque, f32) callconv(.c) void = null,
+    Activate: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
+    Deactivate: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
+    Update: ?*const fn (
+        ?*anyopaque,
+        f32,
+    ) callconv(.c) void = null,
 
     // Rendering
     Render: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
-    PreRunUI: ?*const fn (?*anyopaque) callconv(.c) void = null,
+    PreRunUI: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
     RunUI: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
 
     // UI
-    Menu: ?*const fn (?*anyopaque) callconv(.c) void = null,
-    ToolBar: ?*const fn (?*anyopaque) callconv(.c) void = null,
+    Menu: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
+    ToolBar: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
 
     // Viewport interaction
     ViewportHoverBid: ?*const fn (
@@ -79,11 +92,15 @@ pub const Activity = extern struct {
         ?*anyopaque,
     ) callconv(.c) void = null,
 
-    Documentation: ?*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8 = null,
+    Documentation: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) ?[*:0]const u8 = null,
 
     // Plugin metadata
-    GetABIVersion: ?*const fn () callconv(.c) c_int = null,
-    GetProvenance: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
+    GetABIVersion: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetProvenance: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
 
     name: ?[*:0]const u8 = null,
     active: bool = false,
@@ -98,9 +115,13 @@ pub const Activity = extern struct {
 
 pub const Provider = extern struct {
     instance: ?*anyopaque = null,
-    Documentation: ?*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8 = null,
-    GetABIVersion: ?*const fn () callconv(.c) c_int = null,
-    GetProvenance: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
+    Documentation: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) ?[*:0]const u8 = null,
+    GetABIVersion: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetProvenance: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
     name: ?[*:0]const u8 = null,
 };
 
@@ -114,10 +135,16 @@ pub const ActivityConfig = extern struct {
 pub const Studio = extern struct {
     instance: ?*anyopaque = null,
 
-    Activate: ?*const fn (?*anyopaque) callconv(.c) void = null,
-    Deactivate: ?*const fn (?*anyopaque) callconv(.c) void = null,
+    Activate: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
+    Deactivate: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) void = null,
 
-    GetActivityCount: ?*const fn (?*anyopaque) callconv(.c) c_int = null,
+    GetActivityCount: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) c_int = null,
     GetActivityConfig: ?*const fn (
         ?*anyopaque,
         c_int,
@@ -126,39 +153,71 @@ pub const Studio = extern struct {
         ?*anyopaque,
     ) callconv(.c) bool = null,
 
-    Documentation: ?*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8 = null,
-    GetLayoutSpec: ?*const fn (?*anyopaque) callconv(.c) ?[*:0]const u8 = null,
+    Documentation: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) ?[*:0]const u8 = null,
+    GetLayoutSpec: ?*const fn (
+        ?*anyopaque,
+    ) callconv(.c) ?[*:0]const u8 = null,
 
-    GetABIVersion: ?*const fn () callconv(.c) c_int = null,
-    GetProvenance: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
+    GetABIVersion: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetProvenance: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
 
     name: ?[*:0]const u8 = null,
     active: bool = false,
 };
 
 pub const PluginDescriptor = extern struct {
-    GetABIVersion: ?*const fn () callconv(.c) c_int = null,
-    GetProvenance: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
-    GetPluginName: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
-    GetPluginVersion: ?*const fn () callconv(.c) ?[*:0]const u8 = null,
+    GetABIVersion: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetProvenance: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
+    GetPluginName: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
+    GetPluginVersion: ?*const fn (
+    ) callconv(.c) ?[*:0]const u8 = null,
 
-    GetActivityCount: ?*const fn () callconv(.c) c_int = null,
-    GetActivityName: ?*const fn (c_int) callconv(.c) ?[*:0]const u8 = null,
-    CreateActivity: ?*const fn ([*:0]const u8) callconv(.c) ?*Activity = null,
-    DestroyActivity: ?*const fn (?*Activity) callconv(.c) void = null,
+    GetActivityCount: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetActivityName: ?*const fn (
+        c_int,
+    ) callconv(.c) ?[*:0]const u8 = null,
+    CreateActivity: ?*const fn (
+        [*:0]const u8,
+    ) callconv(.c) ?*Activity = null,
+    DestroyActivity: ?*const fn (
+        ?*Activity,
+    ) callconv(.c) void = null,
 
-    GetProviderCount: ?*const fn () callconv(.c) c_int = null,
-    GetProviderName: ?*const fn (c_int) callconv(.c) ?[*:0]const u8 = null,
-    CreateProvider: ?*const fn ([*:0]const u8) callconv(.c) ?*Provider = null,
-    DestroyProvider: ?*const fn (?*Provider) callconv(.c) void = null,
+    GetProviderCount: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetProviderName: ?*const fn (
+        c_int,
+    ) callconv(.c) ?[*:0]const u8 = null,
+    CreateProvider: ?*const fn (
+        [*:0]const u8,
+    ) callconv(.c) ?*Provider = null,
+    DestroyProvider: ?*const fn (
+        ?*Provider,
+    ) callconv(.c) void = null,
 
-    GetStudioCount: ?*const fn () callconv(.c) c_int = null,
-    GetStudioName: ?*const fn (c_int) callconv(.c) ?[*:0]const u8 = null,
-    CreateStudio: ?*const fn ([*:0]const u8) callconv(.c) ?*Studio = null,
-    DestroyStudio: ?*const fn (?*Studio) callconv(.c) void = null,
+    GetStudioCount: ?*const fn (
+    ) callconv(.c) c_int = null,
+    GetStudioName: ?*const fn (
+        c_int,
+    ) callconv(.c) ?[*:0]const u8 = null,
+    CreateStudio: ?*const fn (
+        [*:0]const u8,
+    ) callconv(.c) ?*Studio = null,
+    DestroyStudio: ?*const fn (
+        ?*Studio,
+    ) callconv(.c) void = null,
 };
 
-pub const GetPluginDescriptorFn = *const fn () callconv(.c) ?*const PluginDescriptor;
+pub const GetPluginDescriptorFn = *const fn (
+) callconv(.c) ?*const PluginDescriptor;
 
 /// The symbol every plugin dylib exports.
 pub const PLUGIN_ENTRY_SYMBOL = "LabGetPluginDescriptor";
@@ -167,8 +226,11 @@ pub const PLUGIN_ENTRY_SYMBOL = "LabGetPluginDescriptor";
 pub const Orchestrator = opaque {};
 
 // OrchestratorC.h. Linked from MeshulaLab's core library.
-pub extern fn lab_orchestrator_create() ?*Orchestrator;
-pub extern fn lab_orchestrator_destroy(orch: *Orchestrator) void;
+pub extern fn lab_orchestrator_create(
+) ?*Orchestrator;
+pub extern fn lab_orchestrator_destroy(
+    orch: *Orchestrator,
+) void;
 pub extern fn lab_orchestrator_register_activity(
     orch: *Orchestrator,
     activity: *Activity,
@@ -196,16 +258,23 @@ pub extern fn lab_orchestrator_deactivate_activity(
     orch: *Orchestrator,
     name: [*:0]const u8,
 ) void;
-pub extern fn lab_orchestrator_service(orch: *Orchestrator, dt: f32) void;
+pub extern fn lab_orchestrator_service(
+    orch: *Orchestrator,
+    dt: f32,
+) void;
 pub extern fn lab_orchestrator_run_activity_uis(
     orch: *Orchestrator,
     vi: *const ViewInteraction,
 ) void;
-pub extern fn lab_orchestrator_run_main_menu(orch: *Orchestrator) void;
+pub extern fn lab_orchestrator_run_main_menu(
+    orch: *Orchestrator,
+) void;
 pub extern fn lab_orchestrator_current_studio_name(
     orch: *Orchestrator,
 ) ?[*:0]const u8;
-pub extern fn lab_orchestrator_get_activity_count(orch: *Orchestrator) c_int;
+pub extern fn lab_orchestrator_get_activity_count(
+    orch: *Orchestrator,
+) c_int;
 pub extern fn lab_orchestrator_get_activity_name(
     orch: *Orchestrator,
     index: c_int,
@@ -218,13 +287,16 @@ pub extern fn lab_orchestrator_is_activity_ui_visible(
     orch: *Orchestrator,
     name: [*:0]const u8,
 ) bool;
-pub extern fn lab_orchestrator_get_studio_count(orch: *Orchestrator) c_int;
+pub extern fn lab_orchestrator_get_studio_count(
+    orch: *Orchestrator,
+) c_int;
 pub extern fn lab_orchestrator_get_studio_name(
     orch: *Orchestrator,
     index: c_int,
 ) ?[*:0]const u8;
 
-test "abi: orchestrator handle is opaque and non-zero sized structs exist" {
+test "abi: orchestrator handle is opaque and non-zero sized structs exist"
+{
     try std.testing.expect(@sizeOf(Activity) > 0);
     try std.testing.expect(@sizeOf(ViewInteraction) > 0);
 }

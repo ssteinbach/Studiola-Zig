@@ -12,11 +12,13 @@ pub const abi = @import("abi.zig");
 pub const Activity = @import("activity.zig").Activity;
 pub const ViewInteraction = abi.ViewInteraction;
 
-test {
+test
+{
     _ = abi;
     _ = @import("activity.zig");
 }
 
-test "root: build hash is recorded" {
+test "root: build hash is recorded"
+{
     try @import("std").testing.expect(build_hash.len > 0);
 }

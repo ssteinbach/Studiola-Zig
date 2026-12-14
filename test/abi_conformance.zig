@@ -17,10 +17,11 @@ fn same_type(
 {
     return switch (@typeInfo(A)) {
         .optional => |opt| same_type(opt.child, B),
-        else => switch (@typeInfo(B)) {
-            .optional => |opt| same_type(A, opt.child),
-            else => same_type_unwrapped(A, B),
-        },
+        else =>
+            switch (@typeInfo(B)) {
+                .optional => |opt| same_type(A, opt.child),
+                else => same_type_unwrapped(A, B),
+            },
     };
 }
 
@@ -30,53 +31,60 @@ fn same_type_unwrapped(
 ) bool
 {
     switch (@typeInfo(A)) {
-        .int => |ia| switch (@typeInfo(B)) {
-            .int => |ib| return (
-                ia.signedness == ib.signedness
-                and ia.bits == ib.bits
-            ),
-            else => return false,
-        },
-        .float => |fa| switch (@typeInfo(B)) {
-            .float => |fb| return fa.bits == fb.bits,
-            else => return false,
-        },
+        .int => |ia|
+            switch (@typeInfo(B)) {
+                .int => |ib|
+                    return (
+                        ia.signedness == ib.signedness
+                        and ia.bits == ib.bits
+                    ),
+                else => return false,
+            },
+        .float => |fa|
+            switch (@typeInfo(B)) {
+                .float => |fb| return fa.bits == fb.bits,
+                else => return false,
+            },
         .bool => return @typeInfo(B) == .bool,
         .void => return @typeInfo(B) == .void,
-        .pointer => |pa| switch (@typeInfo(B)) {
-            .pointer => |pb| return (
-                pa.attrs.@"const" == pb.attrs.@"const"
-                and same_type(pa.child, pb.child)
-            ),
-            else => return false,
-        },
+        .pointer => |pa|
+            switch (@typeInfo(B)) {
+                .pointer => |pb|
+                    return (
+                        pa.attrs.@"const" == pb.attrs.@"const"
+                        and same_type(pa.child, pb.child)
+                    ),
+                else => return false,
+            },
         .@"opaque" => return @typeInfo(B) == .@"opaque",
-        .@"struct" => return (
-            @typeInfo(B) == .@"struct"
-            and @sizeOf(A) == @sizeOf(B)
-        ),
-        .@"fn" => |fa| switch (@typeInfo(B)) {
-            .@"fn" => |fb| {
-                if (fa.param_types.len != fb.param_types.len)
-                {
-                    return false;
-                }
-                if (!same_type(fa.return_type.?, fb.return_type.?))
-                {
-                    return false;
-                }
-                inline for (fa.param_types, fb.param_types)
-                    |pa, pb|
-                {
-                    if (!same_type(pa.?, pb.?))
+        .@"struct" =>
+            return (
+                @typeInfo(B) == .@"struct"
+                and @sizeOf(A) == @sizeOf(B)
+            ),
+        .@"fn" => |fa|
+            switch (@typeInfo(B)) {
+                .@"fn" => |fb| {
+                    if (fa.param_types.len != fb.param_types.len)
                     {
                         return false;
                     }
-                }
-                return true;
+                    if (!same_type(fa.return_type.?, fb.return_type.?))
+                    {
+                        return false;
+                    }
+                    inline for (fa.param_types, fb.param_types)
+                        |pa, pb|
+                    {
+                        if (!same_type(pa.?, pb.?))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                },
+                else => return false,
             },
-            else => return false,
-        },
         else => return A == B,
     }
 }
@@ -91,7 +99,10 @@ fn check_pair(
 
     try std.testing.expectEqual(@sizeOf(CType), @sizeOf(ZigType));
     try std.testing.expectEqual(@alignOf(CType), @alignOf(ZigType));
-    try std.testing.expectEqual(c_info.field_names.len, zig_info.field_names.len);
+    try std.testing.expectEqual(
+        c_info.field_names.len,
+        zig_info.field_names.len,
+    );
 
     inline for (c_info.field_names, zig_info.field_names)
         |c_name, zig_name|
@@ -101,42 +112,55 @@ fn check_pair(
             @offsetOf(CType, c_name),
             @offsetOf(ZigType, zig_name),
         );
-        if (comptime !same_type(@FieldType(CType, c_name), @FieldType(ZigType, zig_name)))
+        if (
+            comptime !same_type(
+                @FieldType(CType, c_name),
+                @FieldType(ZigType, zig_name),
+            )
+        )
         {
             @compileError("field type differs from the C header: " ++ c_name);
         }
     }
 }
 
-test "ABI: ViewDimensions matches StudioCore.hpp" {
+test "ABI: ViewDimensions matches StudioCore.hpp"
+{
     try check_pair(abi.ViewDimensions, c.LabViewDimensions);
 }
 
-test "ABI: ViewInteraction matches StudioCore.hpp" {
+test "ABI: ViewInteraction matches StudioCore.hpp"
+{
     try check_pair(abi.ViewInteraction, c.LabViewInteraction);
 }
 
-test "ABI: Activity matches StudioCore.hpp" {
+test "ABI: Activity matches StudioCore.hpp"
+{
     try check_pair(abi.Activity, c.LabActivity);
 }
 
-test "ABI: Provider matches StudioCore.hpp" {
+test "ABI: Provider matches StudioCore.hpp"
+{
     try check_pair(abi.Provider, c.LabProvider);
 }
 
-test "ABI: ActivityConfig matches StudioCore.hpp" {
+test "ABI: ActivityConfig matches StudioCore.hpp"
+{
     try check_pair(abi.ActivityConfig, c.LabActivityConfig);
 }
 
-test "ABI: Studio matches StudioCore.hpp" {
+test "ABI: Studio matches StudioCore.hpp"
+{
     try check_pair(abi.Studio, c.LabStudio);
 }
 
-test "ABI: PluginDescriptor matches StudioCore.hpp" {
+test "ABI: PluginDescriptor matches StudioCore.hpp"
+{
     try check_pair(abi.PluginDescriptor, c.LabPluginDescriptor);
 }
 
-test "ABI: window mode constants match StudioCore.hpp" {
+test "ABI: window mode constants match StudioCore.hpp"
+{
     try std.testing.expectEqual(
         @as(u32, c.LAB_WINDOW_MODE_FREE),
         abi.WINDOW_MODE_FREE,
@@ -151,7 +175,8 @@ test "ABI: window mode constants match StudioCore.hpp" {
     );
 }
 
-test "ABI: orchestrator externs match OrchestratorC.h signatures" {
+test "ABI: orchestrator externs match OrchestratorC.h signatures"
+{
     inline for (
         .{
             "lab_orchestrator_create",
@@ -174,7 +199,12 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures" {
         },
     ) |name|
     {
-        if (comptime !same_type(@TypeOf(@field(c, name)), @TypeOf(@field(abi, name))))
+        if (
+            comptime !same_type(
+                @TypeOf(@field(c, name)),
+                @TypeOf(@field(abi, name)),
+            )
+        )
         {
             @compileError("signature differs from OrchestratorC.h: " ++ name);
         }
@@ -184,11 +214,39 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures" {
 const Wrong = extern struct { a: u8 };
 const Right = extern struct { a: u32 };
 
-test "ABI: same_type rejects a changed signature" {
+test "ABI: same_type rejects a changed signature"
+{
     comptime {
-        std.debug.assert(!same_type(fn (c_int) void, fn (c_uint) void));
-        std.debug.assert(!same_type(fn (f32) void, fn (c_int) void));
+        std.debug.assert(
+            !same_type(
+                fn (
+                    c_int,
+                ) void,
+                fn (
+                    c_uint,
+                ) void,
+            ),
+        );
+        std.debug.assert(
+            !same_type(
+                fn (
+                    f32,
+                ) void,
+                fn (
+                    c_int,
+                ) void,
+            ),
+        );
         std.debug.assert(!same_type(*const Wrong, *const Right));
-        std.debug.assert(same_type(?*const fn (?*anyopaque) void, *const fn (?*anyopaque) void));
+        std.debug.assert(
+            same_type(
+                ?*const fn (
+                    ?*anyopaque,
+                ) void,
+                *const fn (
+                    ?*anyopaque,
+                ) void,
+            ),
+        );
     }
 }
