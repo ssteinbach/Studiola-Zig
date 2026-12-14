@@ -1,37 +1,177 @@
-//! studiola-zig build.
+//! Build script for studiola-zig.
 //!
-//! Phase 3: the `studiola` module (ABI layer) and `zig build test`, which
-//! checks the ABI mirrors against MeshulaLab's C headers.
+//! Structured like wrinkles' build.zig: a shared `Options` struct carrying the
+//! common steps, small helpers that each build one kind of artifact (module
+//! with tests/docs/check, C++ shim, ABI conformance test), a `build_options`
+//! module that records the git revision, and a short `build()` that composes
+//! them.
+//!
+//! Steps:
+//!   test                  all unit and ABI conformance tests
+//!   test-<module>         one module's tests
+//!   docs, docs-<module>   documentation
+//!   check                 everything compiles (for zls)
 
 const std = @import("std");
 
-pub fn build(
-    b: *std.Build,
-) void
+/// C++ compilation arguments for the MeshulaLab shim.
+const CXX_ARGS = [_][]const u8{
+    "-std=c++20",
+    "-fno-sanitize=undefined",
+    "-Wall",
+    "-Wextra",
+};
+
+/// build options for the studiola-zig project
+pub const Options = struct {
+    optimize: std.builtin.OptimizeMode,
+    target: std.Build.ResolvedTarget,
+
+    /// select which tests to run
+    test_filter: ?[]const u8 = null,
+
+    // common build steps to attach artifacts to
+
+    /// unit test step
+    test_step: *std.Build.Step,
+    /// documentation generation step
+    all_docs_step: *std.Build.Step,
+    /// code check step (for zls)
+    all_check_step: *std.Build.Step,
+};
+
+/// Returns the result of running `git rev-parse HEAD`, read from `.git`.
+pub fn rev_HEAD(
+    allocator: std.mem.Allocator,
+    io: std.Io,
+) ![]const u8
 {
-    const target = b.standardTargetOptions(.{});
-    const optimize = b.standardOptimizeOption(.{});
+    const max = 1024;
+    const dirg = try std.Io.Dir.cwd().openDir(io, ".git", .{});
 
-    const meshulalab = b.dependency("MeshulaLab", .{});
-    const core_headers = meshulalab.path("src/Core");
+    const head_file = std.mem.trim(
+        u8,
+        try dirg.readFileAlloc(
+            io,
+            "HEAD",
+            allocator,
+            .limited(max),
+        ),
+        "\n",
+    );
 
-    const studiola = b.addModule(
-        "studiola",
+    // a detached HEAD holds the hash itself, otherwise "ref: refs/heads/x"
+    if (std.mem.startsWith(u8, head_file, "ref: ") == false)
+    {
+        return head_file;
+    }
+
+    return std.mem.trim(
+        u8,
+        try dirg.readFileAlloc(
+            io,
+            head_file[5..],
+            allocator,
+            .limited(max),
+        ),
+        "\n",
+    );
+}
+
+/// options for module_with_tests_and_artifact
+pub const CreateModuleOptions = struct {
+    b: *std.Build,
+    options: Options,
+    /// file path to root source file
+    fpath: []const u8,
+    deps: []const std.Build.Module.Import = &.{},
+};
+
+/// build a module w/ unit tests, docs, and the check step (for zls)
+pub fn module_with_tests_and_artifact(
+    comptime name: []const u8,
+    opts: CreateModuleOptions,
+) *std.Build.Module
+{
+    const mod = opts.b.addModule(
+        name,
         .{
-            .root_source_file = b.path("src/root.zig"),
-            .target = target,
-            .optimize = optimize,
+            .root_source_file = opts.b.path(opts.fpath),
+            .imports = opts.deps,
+            .optimize = opts.options.optimize,
+            .target = opts.options.target,
         },
     );
 
-    // C++ shim that registers Zig activities as real MeshulaLab::Activity
-    // objects (see src/shim/zig_activity.cpp). A static library: its
-    // MeshulaLab symbols resolve when the host links LabRavenCore.
+    // unit tests for the module
+    const mod_unit_tests = unit_tests:
+    {
+        const mod_unit_tests = opts.b.addTest(
+            .{
+                .name = "test-" ++ name,
+                .root_module = mod,
+                .filters = &.{
+                    opts.options.test_filter orelse &.{},
+                },
+            },
+        );
+
+        // test runner step
+        const run_unit_tests = opts.b.addRunArtifact(mod_unit_tests);
+
+        const mod_test_step = opts.b.step(
+            "test-" ++ name,
+            "Run unit tests for " ++ name,
+        );
+        mod_test_step.dependOn(&run_unit_tests.step);
+        opts.options.test_step.dependOn(mod_test_step);
+
+        break :unit_tests mod_unit_tests;
+    };
+
+    // docs
+    {
+        const install_docs = opts.b.addInstallDirectory(
+            .{
+                .source_dir = mod_unit_tests.getEmittedDocs(),
+                .install_dir = .prefix,
+                .install_subdir = "docs/" ++ name,
+            },
+        );
+
+        // each module gets an individual docs step
+        const docs_step = opts.b.step(
+            "docs-" ++ name,
+            "Copy documentation artifacts to prefix path",
+        );
+        docs_step.dependOn(&install_docs.step);
+        opts.options.all_docs_step.dependOn(docs_step);
+    }
+
+    // zls checks
+    {
+        opts.options.all_check_step.dependOn(&mod_unit_tests.step);
+    }
+
+    return mod;
+}
+
+/// The C++ shim that registers Zig activities as real MeshulaLab::Activity
+/// objects (see src/shim/zig_activity.cpp). A static library: its MeshulaLab
+/// symbols resolve when the host links LabRavenCore. Also part of `check` and
+/// `test`, so it must at least compile.
+pub fn cpp_shim_library(
+    b: *std.Build,
+    options: Options,
+    meshulalab: *std.Build.Dependency,
+) *std.Build.Step.Compile
+{
     const labcmd2 = meshulalab.builder.dependency("LabCmd2", .{});
+
     const shim_mod = b.createModule(
         .{
-            .target = target,
-            .optimize = optimize,
+            .target = options.target,
+            .optimize = options.optimize,
             .link_libc = true,
             .link_libcpp = true,
         },
@@ -39,12 +179,13 @@ pub fn build(
     shim_mod.addCSourceFiles(
         .{
             .files = &.{"src/shim/zig_activity.cpp"},
-            .flags = &.{ "-std=c++20", "-fno-sanitize=undefined", "-Wall", "-Wextra" },
+            .flags = &CXX_ARGS,
         },
     );
-    shim_mod.addIncludePath(core_headers);
+    shim_mod.addIncludePath(meshulalab.path("src/Core"));
     shim_mod.addIncludePath(meshulalab.path("src"));
     shim_mod.addIncludePath(labcmd2.path("include"));
+
     const shim = b.addLibrary(
         .{
             .name = "studiola_shim",
@@ -54,43 +195,138 @@ pub fn build(
     );
     b.installArtifact(shim);
 
-    // ABI conformance: the real headers, translated by translate-c.
+    options.test_step.dependOn(&shim.step);
+    options.all_check_step.dependOn(&shim.step);
+
+    return shim;
+}
+
+/// ABI conformance: the real MeshulaLab headers, translated by translate-c,
+/// compared with `src/abi.zig` (see test/abi_conformance.zig).
+pub fn abi_conformance_test(
+    b: *std.Build,
+    options: Options,
+    meshulalab: *std.Build.Dependency,
+) void
+{
     const translate_c = b.addTranslateC(
         .{
             .root_source_file = b.path("test/c_abi.h"),
-            .target = target,
-            .optimize = optimize,
+            .target = options.target,
+            .optimize = options.optimize,
             .link_libc = true,
         },
     );
-    translate_c.addIncludePath(core_headers);
+    translate_c.addIncludePath(meshulalab.path("src/Core"));
 
     const abi_mod = b.createModule(
         .{
             .root_source_file = b.path("src/abi.zig"),
-            .target = target,
-            .optimize = optimize,
+            .target = options.target,
+            .optimize = options.optimize,
         },
     );
+
     const conformance = b.addTest(
         .{
+            .name = "test-abi-conformance",
             .root_module = b.createModule(
                 .{
                     .root_source_file = b.path("test/abi_conformance.zig"),
-                    .target = target,
-                    .optimize = optimize,
+                    .target = options.target,
+                    .optimize = options.optimize,
                     .imports = &.{
                         .{ .name = "abi", .module = abi_mod },
-                        .{ .name = "c_abi", .module = translate_c.createModule() },
+                        .{
+                            .name = "c_abi",
+                            .module = translate_c.createModule(),
+                        },
                     },
                 },
             ),
+            .filters = &.{
+                options.test_filter orelse &.{},
+            },
         },
     );
-    const unit = b.addTest(.{ .root_module = studiola });
 
-    const test_step = b.step("test", "Run unit and ABI conformance tests");
-    test_step.dependOn(&shim.step); // the shim must at least compile
-    test_step.dependOn(&b.addRunArtifact(conformance).step);
-    test_step.dependOn(&b.addRunArtifact(unit).step);
+    const step = b.step(
+        "test-abi-conformance",
+        "Compare src/abi.zig with the MeshulaLab C headers",
+    );
+    step.dependOn(&b.addRunArtifact(conformance).step);
+    options.test_step.dependOn(step);
+    options.all_check_step.dependOn(&conformance.step);
+}
+
+pub fn build(
+    b: *std.Build,
+) !void
+{
+    //
+    // Options and system checks
+    //
+    const options = Options{
+        .optimize = b.standardOptimizeOption(.{}),
+        .target = b.standardTargetOptions(.{}),
+        .test_filter = b.option(
+            []const u8,
+            "test-filter",
+            "filter for tests to run",
+        ) orelse null,
+
+        // steps
+        .test_step = b.step(
+            "test",
+            "step to run all unit tests",
+        ),
+        .all_docs_step = b.step(
+            "docs",
+            "build the documentation for the entire library",
+        ),
+        .all_check_step = b.step(
+            "check",
+            "Check if everything compiles",
+        ),
+    };
+
+    const build_options = b.addOptions();
+    {
+        // the git revision this build was made from
+        build_options.addOption(
+            []const u8,
+            "hash",
+            (
+                rev_HEAD(b.allocator, b.graph.io)
+                catch "COULDNT READ HASH"
+            ),
+        );
+    }
+
+    // createModule turns the options into a module that can be imported.
+    const build_options_mod = build_options.createModule();
+
+    //
+    // dependencies
+    //
+    const meshulalab = b.dependency("MeshulaLab", .{});
+
+    //
+    // modules and artifacts
+    //
+    _ = module_with_tests_and_artifact(
+        "studiola",
+        .{
+            .b = b,
+            .options = options,
+            .fpath = "src/root.zig",
+            .deps = &.{
+                .{ .name = "build_options", .module = build_options_mod },
+            },
+        },
+    );
+
+    _ = cpp_shim_library(b, options, meshulalab);
+
+    abi_conformance_test(b, options, meshulalab);
 }
