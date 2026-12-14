@@ -258,6 +258,51 @@ pub fn abi_conformance_test(
     options.all_check_step.dependOn(&conformance.step);
 }
 
+/// Runs a Zig `Activity(T)` through a live MeshulaLab orchestrator (create,
+/// register via the shim, activate, service, UI pass). Needs LabRavenCore and
+/// the shim linked, so it is its own step, part of `test`.
+pub fn orchestrator_smoke_test(
+    b: *std.Build,
+    options: Options,
+    meshulalab: *std.Build.Dependency,
+    studiola: *std.Build.Module,
+    shim: *std.Build.Step.Compile,
+) void
+{
+    const test_mod = b.createModule(
+        .{
+            .root_source_file = b.path("test/orchestrator_smoke.zig"),
+            .target = options.target,
+            .optimize = options.optimize,
+            .link_libc = true,
+            .link_libcpp = true,
+            .imports = &.{
+                .{ .name = "studiola", .module = studiola },
+            },
+        },
+    );
+    test_mod.linkLibrary(shim);
+    test_mod.linkLibrary(meshulalab.artifact("LabRavenCore"));
+
+    const smoke = b.addTest(
+        .{
+            .name = "test-orchestrator-smoke",
+            .root_module = test_mod,
+            .filters = &.{
+                options.test_filter orelse &.{},
+            },
+        },
+    );
+
+    const step = b.step(
+        "test-orchestrator-smoke",
+        "Run a Zig activity through a live MeshulaLab orchestrator",
+    );
+    step.dependOn(&b.addRunArtifact(smoke).step);
+    options.test_step.dependOn(step);
+    options.all_check_step.dependOn(&smoke.step);
+}
+
 pub fn build(
     b: *std.Build,
 ) !void
@@ -304,12 +349,15 @@ pub fn build(
     //
     // dependencies
     //
-    const meshulalab = b.dependency("MeshulaLab", .{});
+    const meshulalab = b.dependency(
+        "MeshulaLab",
+        .{ .target = options.target, .optimize = options.optimize },
+    );
 
     //
     // modules and artifacts
     //
-    _ = module_with_tests_and_artifact(
+    const studiola = module_with_tests_and_artifact(
         "studiola",
         .{
             .b = b,
@@ -321,7 +369,9 @@ pub fn build(
         },
     );
 
-    _ = cpp_shim_library(b, options, meshulalab);
+    const shim = cpp_shim_library(b, options, meshulalab);
 
     abi_conformance_test(b, options, meshulalab);
+
+    orchestrator_smoke_test(b, options, meshulalab, studiola, shim);
 }
