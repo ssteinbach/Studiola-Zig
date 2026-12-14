@@ -1,3 +1,6 @@
 .todo.db9
 .todo.db9-lock
 .todo.db9.todo9-lock
+zig-pkg/
+.zig-cache/
+zig-out/
