@@ -1,0 +1,504 @@
+//! Zig plugins for MeshulaLab hosts.
+//!
+//! A plugin is a shared library that exports `LabGetPluginDescriptor`. This
+//! file generates that descriptor at comptime from plain structs:
+//!
+//!     const Viewer = struct {
+//!         pub const lab_name: [:0]const u8 = "Viewer";
+//!         pub fn draw(
+//!             self: *Viewer,
+//!             vi: *const Studiola.ViewInteraction,
+//!         ) void
+//!         { ... }
+//!     };
+//!
+//!     comptime {
+//!         Studiola.plugin.export_plugin(
+//!             .{
+//!                 .name = "viewer-plugin",
+//!                 .version = "0.1.0",
+//!                 .activities = .{Viewer},
+//!             },
+//!         );
+//!     }
+//!
+//! Each activity type declares `lab_name` and any of the hooks `draw`,
+//! `update`, `activate`, `deactivate`, `menu`, `toolbar`, `render`,
+//! `hover_bid`, `hovering`, `drag_bid`, `dragging` (the signatures of
+//! `Activity(T)`), optionally `lab_documentation: [:0]const u8`,
+//! `init(allocator) !T` (default: `.{}`) and `deinit(*T, allocator)`.
+//! One instance exists per activation.
+//!
+//! Plugins hand MeshulaLab a C++ `Activity` (made by the shim in
+//! src/shim/zig_activity.cpp) because LabApp casts the `instance` of a
+//! plugin's activity to `Activity*`; a Zig object there would corrupt memory.
+//! See todos ml-instance-sync and sz-shim-revisit.
+
+const std = @import("std");
+const abi = @import("abi.zig");
+const activity_mod = @import("activity.zig");
+
+const Activity = activity_mod.Activity;
+const zgui = @import("zlgl").zgui;
+
+/// The plugin dylib holds its own copy of the Zig side of zgui (the C ImGui
+/// and its one context live in the shared library), so its formatting buffer
+/// is set up while any of its activities exists. Not atomic: plugin
+/// activities must be created and destroyed on the UI thread.
+var live_activities: usize = 0;
+
+fn track_created() void
+{
+    if (live_activities == 0)
+    {
+        zgui.initNoContext(std.heap.c_allocator);
+    }
+    live_activities += 1;
+}
+
+fn track_destroyed() void
+{
+    live_activities -= 1;
+    if (live_activities == 0)
+    {
+        zgui.deinitNoContext();
+    }
+}
+
+/// MeshulaLab's `labraven_abi_version` (the plugin loader rejects others).
+pub const FRAMEWORK_ABI_VERSION: c_int = 1;
+
+/// Hooks that are forwarded when a type declares them.
+const HOOKS = [_][:0]const u8{
+    "draw",
+    "update",
+    "activate",
+    "deactivate",
+    "menu",
+    "toolbar",
+    "render",
+    "hover_bid",
+    "hovering",
+    "drag_bid",
+    "dragging",
+};
+
+/// The per-activation object behind a plugin activity.
+fn Handle(
+    comptime T: type,
+) type
+{
+    return struct {
+        allocator: std.mem.Allocator,
+        state: T,
+        registration: *Activity(T).Registration,
+    };
+}
+
+/// The hook `name` of `T`, or null.
+fn hook(
+    comptime T: type,
+    comptime name: []const u8,
+) @FieldType(Activity(T), name)
+{
+    return if (comptime @hasDecl(T, name))
+        @field(T, name)
+    else
+        null;
+}
+
+fn create_one(
+    comptime T: type,
+) ?*abi.Activity
+{
+    return create_one_or_error(T) catch null;
+}
+
+// An error-returning body, so the errdefers below run on every failure.
+fn create_one_or_error(
+    comptime T: type,
+) !*abi.Activity
+{
+    const allocator = std.heap.c_allocator;
+    const handle = try allocator.create(Handle(T));
+    errdefer allocator.destroy(handle);
+
+    handle.allocator = allocator;
+    if (comptime @hasDecl(T, "init"))
+    {
+        handle.state = try T.init(allocator);
+    }
+    else
+    {
+        handle.state = .{};
+    }
+    errdefer if (comptime @hasDecl(T, "deinit"))
+    {
+        handle.state.deinit(allocator);
+    };
+
+    var typed: Activity(T) = .{
+        .name = T.lab_name,
+        .state = &handle.state,
+        .documentation = if (comptime @hasDecl(T, "lab_documentation"))
+            T.lab_documentation
+        else
+            null,
+    };
+    inline for (HOOKS)
+        |hook_name|
+    {
+        @field(typed, hook_name) = hook(T, hook_name);
+    }
+
+    const registration = try typed.register(allocator);
+    errdefer registration.destroy();
+    registration.maybe_owner = handle;
+    handle.registration = registration;
+
+    const lab_activity = abi.studiola_make_zig_activity(registration.lab())
+    orelse return error.OutOfMemory;
+    track_created();
+    return lab_activity;
+}
+
+fn destroy_one(
+    comptime T: type,
+    lab_activity: *abi.Activity,
+) void
+{
+    const context = abi.studiola_destroy_zig_activity(lab_activity).?;
+    const registration: *Activity(T).Registration = @ptrCast(
+        @alignCast(context),
+    );
+    const handle: *Handle(T) = @ptrCast(@alignCast(registration.maybe_owner.?));
+    const allocator = handle.allocator;
+    if (comptime @hasDecl(T, "deinit"))
+    {
+        handle.state.deinit(allocator);
+    }
+    registration.destroy();
+    allocator.destroy(handle);
+    track_destroyed();
+}
+
+/// The descriptor functions for `spec`. `export_plugin` exports
+/// `get_descriptor`; tests call it directly.
+pub fn Plugin(
+    comptime spec: anytype,
+) type
+{
+    const count = spec.activities.len;
+    const names: [count][:0]const u8 = comptime names: {
+        var out: [count][:0]const u8 = undefined;
+        for (spec.activities, 0..)
+            |T, i|
+        {
+            if (!@hasDecl(T, "lab_name"))
+            {
+                @compileError(
+                    "plugin activity " ++ @typeName(T)
+                    ++ " needs `pub const lab_name: [:0]const u8`",
+                );
+            }
+            out[i] = T.lab_name;
+            for (out[0..i])
+                |earlier|
+            {
+                if (std.mem.eql(u8, earlier, T.lab_name))
+                {
+                    @compileError(
+                        "duplicate plugin activity name: " ++ T.lab_name,
+                    );
+                }
+            }
+        }
+        break :names out;
+    };
+
+    return struct {
+        pub const descriptor: abi.PluginDescriptor = .{
+            .GetABIVersion = abi_version,
+            .GetProvenance = provenance,
+            .GetPluginName = plugin_name,
+            .GetPluginVersion = plugin_version,
+            .GetActivityCount = activity_count,
+            .GetActivityName = activity_name,
+            .CreateActivity = create_activity,
+            .DestroyActivity = destroy_activity,
+            // PluginLoader calls these on every plugin when looking up a
+            // provider or studio, so they must exist.
+            .GetProviderCount = zero_count,
+            .GetProviderName = no_name,
+            .CreateProvider = no_provider,
+            .DestroyProvider = no_destroy_provider,
+            .GetStudioCount = zero_count,
+            .GetStudioName = no_name,
+            .CreateStudio = no_studio,
+            .DestroyStudio = no_destroy_studio,
+        };
+
+        pub fn get_descriptor(
+        ) callconv(.c) ?*const abi.PluginDescriptor
+        {
+            return &descriptor;
+        }
+
+        fn abi_version(
+        ) callconv(.c) c_int
+        {
+            return FRAMEWORK_ABI_VERSION;
+        }
+
+        fn provenance(
+        ) callconv(.c) ?[*:0]const u8
+        {
+            return "studiola-zig";
+        }
+
+        fn plugin_name(
+        ) callconv(.c) ?[*:0]const u8
+        {
+            return spec.name.ptr;
+        }
+
+        fn plugin_version(
+        ) callconv(.c) ?[*:0]const u8
+        {
+            return spec.version.ptr;
+        }
+
+        fn activity_count(
+        ) callconv(.c) c_int
+        {
+            return count;
+        }
+
+        fn activity_name(
+            index: c_int,
+        ) callconv(.c) ?[*:0]const u8
+        {
+            if (index < 0 or index >= count) return null;
+            return names[@intCast(index)].ptr;
+        }
+
+        fn create_activity(
+            name: [*:0]const u8,
+        ) callconv(.c) ?*abi.Activity
+        {
+            inline for (spec.activities)
+                |T|
+            {
+                if (std.mem.eql(u8, std.mem.span(name), T.lab_name))
+                {
+                    return create_one(T);
+                }
+            }
+            return null;
+        }
+
+        fn destroy_activity(
+            maybe_activity: ?*abi.Activity,
+        ) callconv(.c) void
+        {
+            const lab_activity = maybe_activity orelse return;
+            // the name lives in memory destroy_one frees, so match first
+            const name = std.mem.span(lab_activity.name.?);
+            inline for (spec.activities)
+                |T|
+            {
+                if (std.mem.eql(u8, name, T.lab_name))
+                {
+                    destroy_one(T, lab_activity);
+                    return;
+                }
+            }
+        }
+
+        fn zero_count(
+        ) callconv(.c) c_int
+        {
+            return 0;
+        }
+
+        fn no_name(
+            index: c_int,
+        ) callconv(.c) ?[*:0]const u8
+        {
+            _ = index;
+            return null;
+        }
+
+        fn no_provider(
+            name: [*:0]const u8,
+        ) callconv(.c) ?*abi.Provider
+        {
+            _ = name;
+            return null;
+        }
+
+        fn no_destroy_provider(
+            provider: ?*abi.Provider,
+        ) callconv(.c) void
+        {
+            _ = provider;
+        }
+
+        fn no_studio(
+            name: [*:0]const u8,
+        ) callconv(.c) ?*abi.Studio
+        {
+            _ = name;
+            return null;
+        }
+
+        fn no_destroy_studio(
+            studio: ?*abi.Studio,
+        ) callconv(.c) void
+        {
+            _ = studio;
+        }
+    };
+}
+
+/// Exports `LabGetPluginDescriptor` for the plugin described by `spec`
+/// (`.name`, `.version`, `.activities`). Call it from a `comptime` block in
+/// the plugin's root file.
+pub fn export_plugin(
+    comptime spec: anytype,
+) void
+{
+    @export(
+        &Plugin(spec).get_descriptor,
+        .{ .name = abi.PLUGIN_ENTRY_SYMBOL },
+    );
+}
+
+const TestActivity = struct {
+    pub const lab_name: [:0]const u8 = "TestActivity";
+    pub const lab_documentation: [:0]const u8 = "a test";
+
+    var draws: u32 = 0;
+    var inits: u32 = 0;
+    var deinits: u32 = 0;
+
+    value: u32 = 0,
+
+    pub fn init(
+        allocator: std.mem.Allocator,
+    ) !TestActivity
+    {
+        _ = allocator;
+        inits += 1;
+        return .{ .value = 41 };
+    }
+
+    pub fn deinit(
+        self: *TestActivity,
+        allocator: std.mem.Allocator,
+    ) void
+    {
+        _ = allocator;
+        _ = self;
+        deinits += 1;
+    }
+
+    pub fn draw(
+        self: *TestActivity,
+        vi: *const abi.ViewInteraction,
+    ) void
+    {
+        _ = vi;
+        self.value += 1;
+        draws = self.value;
+    }
+};
+
+const PlainActivity = struct {
+    pub const lab_name: [:0]const u8 = "Plain";
+};
+
+const TestPlugin = Plugin(
+    .{
+        .name = "test-plugin",
+        .version = "1.2.3",
+        .activities = .{ TestActivity, PlainActivity },
+    },
+);
+
+test "plugin: descriptor reports the plugin and its activities"
+{
+    const d = TestPlugin.get_descriptor().?;
+    try std.testing.expectEqual(FRAMEWORK_ABI_VERSION, d.GetABIVersion.?());
+    try std.testing.expectEqualStrings(
+        "test-plugin",
+        std.mem.span(d.GetPluginName.?().?),
+    );
+    try std.testing.expectEqualStrings(
+        "1.2.3",
+        std.mem.span(d.GetPluginVersion.?().?),
+    );
+    try std.testing.expectEqual(@as(c_int, 2), d.GetActivityCount.?());
+    try std.testing.expectEqualStrings(
+        "TestActivity",
+        std.mem.span(d.GetActivityName.?(0).?),
+    );
+    try std.testing.expectEqualStrings(
+        "Plain",
+        std.mem.span(d.GetActivityName.?(1).?),
+    );
+    try std.testing.expect(d.GetActivityName.?(2) == null);
+    try std.testing.expect(d.GetActivityName.?(-1) == null);
+    try std.testing.expectEqual(@as(c_int, 0), d.GetProviderCount.?());
+    try std.testing.expectEqual(@as(c_int, 0), d.GetStudioCount.?());
+    try std.testing.expect(d.CreateActivity.?("Nope") == null);
+}
+
+test "plugin: a created activity is a C++ Activity that forwards to Zig"
+{
+    const d = TestPlugin.get_descriptor().?;
+    TestActivity.inits = 0;
+    TestActivity.deinits = 0;
+    TestActivity.draws = 0;
+
+    const lab = d.CreateActivity.?("TestActivity").?;
+    try std.testing.expectEqual(@as(u32, 1), TestActivity.inits);
+    // the instance is the shim's C++ object, not the Zig handle
+    try std.testing.expect(lab.instance != null);
+    try std.testing.expectEqualStrings("TestActivity", std.mem.span(lab.name.?));
+    try std.testing.expect(lab.RunUI != null);
+    try std.testing.expect(lab.Update == null);
+    try std.testing.expectEqualStrings(
+        "a test",
+        std.mem.span(lab.Documentation.?(lab.instance).?),
+    );
+
+    const vi = std.mem.zeroes(abi.ViewInteraction);
+    lab.RunUI.?(lab.instance, &vi);
+    lab.RunUI.?(lab.instance, &vi);
+    try std.testing.expectEqual(@as(u32, 43), TestActivity.draws);
+
+    d.DestroyActivity.?(lab);
+    try std.testing.expectEqual(@as(u32, 1), TestActivity.deinits);
+}
+
+test "plugin: activities are independent and hookless ones are allowed"
+{
+    const d = TestPlugin.get_descriptor().?;
+    TestActivity.draws = 0;
+    const a = d.CreateActivity.?("TestActivity").?;
+    const b = d.CreateActivity.?("TestActivity").?;
+    const plain = d.CreateActivity.?("Plain").?;
+    try std.testing.expect(plain.RunUI == null);
+    try std.testing.expect(a.instance != b.instance);
+
+    const vi = std.mem.zeroes(abi.ViewInteraction);
+    a.RunUI.?(a.instance, &vi);
+    a.RunUI.?(a.instance, &vi);
+    b.RunUI.?(b.instance, &vi);
+    try std.testing.expectEqual(@as(u32, 42), TestActivity.draws);
+
+    d.DestroyActivity.?(plain);
+    d.DestroyActivity.?(b);
+    d.DestroyActivity.?(a);
+}

@@ -242,6 +242,16 @@ pub extern fn studiola_register_zig_activity(
     orch: *Orchestrator,
     table: *const Activity,
 ) bool;
+/// Plugin path of the shim: a C++ Activity forwarding to `table`; returns the
+/// C table inside it (its `instance` is the C++ object). Copies `table`.
+pub extern fn studiola_make_zig_activity(
+    table: *const Activity,
+) ?*Activity;
+/// Deletes what `studiola_make_zig_activity` made; returns the Zig context
+/// (the `instance` of the table it was made from).
+pub extern fn studiola_destroy_zig_activity(
+    activity: *Activity,
+) ?*anyopaque;
 pub extern fn lab_orchestrator_register_studio(
     orch: *Orchestrator,
     studio: *Studio,

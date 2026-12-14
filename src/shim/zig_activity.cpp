@@ -46,6 +46,8 @@ public:
         if (zig_.Documentation)    activity.Documentation = &ZigActivity::documentation;
     }
 
+    void* zig_context() const { return zig_.instance; }
+
 private:
     // The base constructor keeps a non-null instance, so clear it: the
     // Activity then points `instance` at itself.
@@ -141,4 +143,27 @@ extern "C" bool studiola_register_zig_activity(
             return std::make_shared<ZigActivity>(t);
         });
     return true;
+}
+
+// Plugin path. A plugin's CreateActivity must return a LabActivity whose
+// `instance` is a C++ Activity (LabApp casts it, see App.cpp). The returned
+// pointer is the C table inside the ZigActivity, so `instance` is the
+// ZigActivity itself.
+
+extern "C" LabActivity* studiola_make_zig_activity(const LabActivity* table)
+{
+    if (!table || !table->name) return nullptr;
+    auto* a = new ZigActivity(*table);
+    return &a->activity;
+}
+
+// Deletes the object made by studiola_make_zig_activity and returns the Zig
+// context it was forwarding to (the `instance` of the table it was made from).
+extern "C" void* studiola_destroy_zig_activity(LabActivity* activity)
+{
+    if (!activity || !activity->instance) return nullptr;
+    auto* a = static_cast<ZigActivity*>(activity->instance);
+    void* context = a->zig_context();
+    delete a;
+    return context;
 }

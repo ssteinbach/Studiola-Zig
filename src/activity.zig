@@ -97,6 +97,9 @@ pub fn Activity(
             owned_name: [:0]u8,
             maybe_owned_documentation: ?[:0]u8,
             lab_activity: abi.Activity,
+            /// The owner that created this Registration, if it is not the
+            /// caller (plugin.zig keeps its per-activity handle here).
+            maybe_owner: ?*anyopaque = null,
 
             /// The pointer to give `lab_orchestrator_register_activity`.
             pub fn lab(

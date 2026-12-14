@@ -392,6 +392,124 @@ pub fn example_executable(
     return exe;
 }
 
+/// A plugin: a shared library that exports `LabGetPluginDescriptor` (see
+/// src/plugin.zig), installed to <prefix>/plugins, where a host run from
+/// <prefix>/bin finds it. Its rpath reaches the shared libraries in
+/// <prefix>/lib, so it shares the host's one ImGui context. Returns the
+/// library.
+pub fn add_plugin(
+    b: *std.Build,
+    comptime name: []const u8,
+    comptime description: []const u8,
+    comptime main_file_name: []const u8,
+    options: Options,
+    studiola: *std.Build.Module,
+) *std.Build.Step.Compile
+{
+    const lib = b.addLibrary(
+        .{
+            .name = name,
+            .linkage = .dynamic,
+            .root_module = b.createModule(
+                .{
+                    .root_source_file = b.path(main_file_name),
+                    .target = options.target,
+                    .optimize = options.optimize,
+                    .link_libc = true,
+                    .imports = &.{
+                        .{ .name = "studiola", .module = studiola },
+                    },
+                },
+            ),
+        },
+    );
+    lib.root_module.addRPathSpecial(
+        if (lib.rootModuleTarget().os.tag.isDarwin()) (
+            "@loader_path/../lib"
+        )
+        else "$ORIGIN/../lib",
+    );
+
+    const install_lib = b.addInstallArtifact(
+        lib,
+        .{ .dest_dir = .{ .override = .{ .custom = "plugins" } } },
+    );
+    const install_step = b.step(
+        "install-" ++ name,
+        "Install plugin " ++ name ++ ": " ++ description,
+    );
+    install_step.dependOn(&install_lib.step);
+    b.getInstallStep().dependOn(install_step);
+
+    options.all_check_step.dependOn(&lib.step);
+
+    return lib;
+}
+
+/// `smoke-hello`: stages the hello host, its plugin and its shared libraries
+/// in the layout `install` produces (bin, plugins, lib), runs the host for a
+/// few frames and checks it loaded the plugin's activity. Staged inside the
+/// build cache, so it does not depend on the install prefix. Not part of
+/// `test`: it needs a display.
+pub fn smoke_hello_step(
+    b: *std.Build,
+    host: *std.Build.Step.Compile,
+    plugin: *std.Build.Step.Compile,
+    meshulalab: *std.Build.Dependency,
+    labgl: *std.Build.Dependency,
+) void
+{
+    const stage = b.addWriteFiles();
+    const host_path = stage.addCopyFile(
+        host.getEmittedBin(),
+        b.pathJoin(&.{ "bin", host.out_filename }),
+    );
+    _ = stage.addCopyFile(
+        plugin.getEmittedBin(),
+        b.pathJoin(&.{ "plugins", plugin.out_filename }),
+    );
+
+    var libs: std.ArrayList(*std.Build.Step.Compile) = .empty;
+    libs.append(b.allocator, meshulalab.artifact("LabRavenCore")) catch @panic("OOM");
+    for (
+        [_][]const u8{
+            "labgl",
+            "labgl_rgfw",
+            "labgl_imgui",
+            "labgl_implot",
+            "zlgl",
+        },
+    ) |name|
+    {
+        libs.append(b.allocator, labgl.artifact(name)) catch @panic("OOM");
+    }
+    if (host.rootModuleTarget().os.tag.isDarwin())
+    {
+        libs.append(
+            b.allocator,
+            labgl.artifact("labgl_metal_window"),
+        ) catch @panic("OOM");
+    }
+    for (libs.items)
+        |lib|
+    {
+        _ = stage.addCopyFile(
+            lib.getEmittedBin(),
+            b.pathJoin(&.{ "lib", lib.out_filename }),
+        );
+    }
+
+    const run = std.Build.Step.Run.create(b, "smoke-hello");
+    run.addFileArg(host_path);
+    run.addArgs(&.{ "--frames", "30" });
+    run.expectExitCode(0);
+    run.expectStdOutMatch("Registered activity - Hello Plugin");
+    b.step(
+        "smoke-hello",
+        "Run the hello host and plugin for 30 frames (needs a display)",
+    ).dependOn(&run.step);
+}
+
 pub fn build(
     b: *std.Build,
 ) !void
@@ -489,13 +607,14 @@ pub fn build(
         labgl,
     );
 
-    // Opens a window for a few frames and exits 0. Not part of `test`: it
-    // needs a display.
-    const smoke_hello = b.addRunArtifact(hello);
-    smoke_hello.addArgs(&.{ "--frames", "30" });
-    smoke_hello.expectExitCode(0);
-    b.step(
-        "smoke-hello",
-        "Run the hello host for 30 frames (needs a display)",
-    ).dependOn(&smoke_hello.step);
+    const hello_plugin = add_plugin(
+        b,
+        "hello-plugin",
+        "A Zig plugin with one activity",
+        "examples/hello_plugin.zig",
+        options,
+        studiola,
+    );
+
+    smoke_hello_step(b, hello, hello_plugin, meshulalab, labgl);
 }

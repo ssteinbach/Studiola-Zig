@@ -35,6 +35,9 @@ const c = zlgl.c;
 pub const Options = struct {
     title: [:0]const u8 = "Studiola",
     size: [2]i32 = .{ 1280, 800 },
+    /// Names of other registered activities (for example from plugins) to
+    /// activate at startup, after the ones passed to `main`.
+    also_activate: []const [:0]const u8 = &.{},
     /// Called once after the activities are registered and activated.
     maybe_post_init: ?*const fn (
     ) void = null,
@@ -45,8 +48,7 @@ pub const Options = struct {
     maybe_max_frames: ?u32 = null,
 };
 
-// Planned (see STUDIOLA_ZIG_DESIGN.md 4.3): also_activate, layout spec,
-// plugin dir override, file drop, logger.
+// Planned (see STUDIOLA_ZIG_DESIGN.md 4.3): layout spec, plugin dir override, file drop, logger.
 
 /// The exit code `main` returns when the host fails to start.
 pub const EXIT_FAILURE: u8 = 1;
@@ -196,6 +198,12 @@ fn RunnerFor(
                     orch,
                     reg.owned_name.ptr,
                 );
+            }
+
+            for (options.also_activate)
+                |name|
+            {
+                abi.lab_orchestrator_activate_activity(orch, name.ptr);
             }
 
             if (options.maybe_post_init)

@@ -11,6 +11,7 @@ pub const build_hash: []const u8 = build_options.hash;
 pub const abi = @import("abi.zig");
 pub const Activity = @import("activity.zig").Activity;
 pub const app_wrapper = @import("app_wrapper.zig");
+pub const plugin = @import("plugin.zig");
 
 /// Dear ImGui and ImPlot bindings (the shared imgui dylib's zig side).
 pub const zgui = @import("zlgl").zgui;
@@ -22,6 +23,7 @@ test
     _ = abi;
     _ = @import("activity.zig");
     _ = @import("app_wrapper.zig");
+    _ = @import("plugin.zig");
 }
 
 test "root: build hash is recorded"
