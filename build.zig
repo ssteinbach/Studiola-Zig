@@ -303,6 +303,54 @@ pub fn orchestrator_smoke_test(
     options.all_check_step.dependOn(&smoke.step);
 }
 
+/// An executable that uses the `studiola` module, with install and run steps
+/// (`run-<name>`; arguments after `--` are passed through).
+pub fn example_executable(
+    b: *std.Build,
+    comptime name: []const u8,
+    comptime description: []const u8,
+    comptime main_file_name: []const u8,
+    options: Options,
+    studiola: *std.Build.Module,
+) *std.Build.Step.Compile
+{
+    const exe = b.addExecutable(
+        .{
+            .name = name,
+            .root_module = b.createModule(
+                .{
+                    .root_source_file = b.path(main_file_name),
+                    .target = options.target,
+                    .optimize = options.optimize,
+                    .imports = &.{
+                        .{ .name = "studiola", .module = studiola },
+                    },
+                },
+            ),
+        },
+    );
+
+    const install_exe_step = b.addInstallArtifact(exe, .{});
+    const install_step = b.step(
+        "install-" ++ name,
+        "Install " ++ name ++ ": " ++ description,
+    );
+    install_step.dependOn(&install_exe_step.step);
+    b.getInstallStep().dependOn(install_step);
+
+    const run_step = b.step(
+        "run-" ++ name,
+        "Run " ++ name ++ ": " ++ description,
+    );
+    const run_cmd = b.addRunArtifact(exe);
+    run_cmd.addPassthruArgs();
+    run_step.dependOn(&run_cmd.step);
+
+    options.all_check_step.dependOn(&exe.step);
+
+    return exe;
+}
+
 pub fn build(
     b: *std.Build,
 ) !void
@@ -354,9 +402,22 @@ pub fn build(
         .{ .target = options.target, .optimize = options.optimize },
     );
 
+    // LabGL, built dynamically with the same arguments as MeshulaLab's own
+    // dependency on it, so both resolve to ONE build: one shared imgui.
+    const labgl = b.dependency(
+        "LabGL",
+        .{
+            .target = options.target,
+            .optimize = options.optimize,
+            .linkage = std.builtin.LinkMode.dynamic,
+        },
+    );
+
     //
     // modules and artifacts
     //
+    const shim = cpp_shim_library(b, options, meshulalab);
+
     const studiola = module_with_tests_and_artifact(
         "studiola",
         .{
@@ -365,13 +426,33 @@ pub fn build(
             .fpath = "src/root.zig",
             .deps = &.{
                 .{ .name = "build_options", .module = build_options_mod },
+                .{ .name = "zlgl", .module = labgl.module("zlgl") },
             },
         },
     );
-
-    const shim = cpp_shim_library(b, options, meshulalab);
+    studiola.linkLibrary(shim);
+    studiola.linkLibrary(meshulalab.artifact("LabRavenCore"));
 
     abi_conformance_test(b, options, meshulalab);
 
     orchestrator_smoke_test(b, options, meshulalab, studiola, shim);
+
+    const hello = example_executable(
+        b,
+        "hello",
+        "A hard-coded test activity in the Studiola host",
+        "examples/hello.zig",
+        options,
+        studiola,
+    );
+
+    // Opens a window for a few frames and exits 0. Not part of `test`: it
+    // needs a display.
+    const smoke_hello = b.addRunArtifact(hello);
+    smoke_hello.addArgs(&.{ "--frames", "30" });
+    smoke_hello.expectExitCode(0);
+    b.step(
+        "smoke-hello",
+        "Run the hello host for 30 frames (needs a display)",
+    ).dependOn(&smoke_hello.step);
 }

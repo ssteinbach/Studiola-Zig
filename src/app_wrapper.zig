@@ -1,0 +1,251 @@
+//! `app_wrapper.main()`: boots Studiola (window, ImGui, MeshulaLab's LabApp
+//! with its orchestrator, plugins and CSP engine) around downstream
+//! activities.
+//!
+//!     pub fn main(init: std.process.Init) !u8 {
+//!         var viewer: Viewer = .{};
+//!         return Studiola.app_wrapper.main(
+//!             init,
+//!             Studiola.Activity(Viewer){
+//!                 .name = "Viewer",
+//!                 .state = &viewer,
+//!                 .draw = Viewer.draw,
+//!             },
+//!             .{ .title = "Log Viewer" },
+//!         );
+//!     }
+//!
+//! The window and GL/Metal loop are zlgl's `app.run`. Each frame the host
+//! starts an ImGui frame, calls the LabApp's `Gui` (main menu, dockspace,
+//! activity UIs, viewport dispatch), then renders. Activities are registered
+//! through the C++ shim (see activity.zig) and activated by name.
+//!
+//! There is one app per process: the LabApp and zlgl's loop are singletons,
+//! and zlgl's callbacks carry no context, so the running app lives in
+//! per-type static state.
+
+const std = @import("std");
+const zlgl = @import("zlgl");
+const abi = @import("abi.zig");
+
+const zgui = zlgl.zgui;
+const c = zlgl.c;
+
+pub const Options = struct {
+    title: [:0]const u8 = "Studiola",
+    size: [2]i32 = .{ 1280, 800 },
+    /// Called once after the activities are registered and activated.
+    maybe_post_init: ?*const fn (
+    ) void = null,
+    /// Called once before the host shuts down.
+    maybe_pre_shutdown: ?*const fn (
+    ) void = null,
+    /// Exit after this many frames (smoke tests, CI).
+    maybe_max_frames: ?u32 = null,
+};
+
+// Planned (see STUDIOLA_ZIG_DESIGN.md 4.3): also_activate, layout spec,
+// plugin dir override, file drop, logger.
+
+/// The exit code `main` returns when the host fails to start.
+pub const EXIT_FAILURE: u8 = 1;
+
+/// One registered activity, type-erased for cleanup.
+const Registered = struct {
+    ptr: *anyopaque,
+    destroy: *const fn (
+        *anyopaque,
+    ) void,
+};
+
+/// Runs the app until the window closes or the LabApp's Quit is chosen.
+/// `activities` is one `Studiola.Activity(T)` or a tuple of them.
+pub fn main(
+    init: std.process.Init,
+    activities: anytype,
+    options: Options,
+) u8
+{
+    const tuple = if (comptime is_tuple(@TypeOf(activities))) activities
+    else .{activities};
+    const Runner = RunnerFor(@TypeOf(tuple));
+    return Runner.run(init.gpa, tuple, options);
+}
+
+fn is_tuple(
+    comptime T: type,
+) bool
+{
+    return switch (@typeInfo(T)) {
+        .@"struct" => |info| info.is_tuple,
+        else => false,
+    };
+}
+
+fn RunnerFor(
+    comptime Tuple: type,
+) type
+{
+    const count = @typeInfo(Tuple).@"struct".field_names.len;
+
+    return struct {
+        var allocator: std.mem.Allocator = undefined;
+        var activities: Tuple = undefined;
+        var options: Options = undefined;
+        var registered: [count]?Registered = @splat(null);
+        var frames: u32 = 0;
+        var failed: bool = false;
+
+        fn run(
+            gpa: std.mem.Allocator,
+            tuple: Tuple,
+            opts: Options,
+        ) u8
+        {
+            allocator = gpa;
+            activities = tuple;
+            options = opts;
+            frames = 0;
+            failed = false;
+
+            zlgl.app.run(
+                .{
+                    .title = opts.title.ptr,
+                    .width = opts.size[0],
+                    .height = opts.size[1],
+                    .init = on_init,
+                    .draw = on_draw,
+                    .cleanup = on_cleanup,
+                    .quit_requested = quit_requested,
+                },
+            );
+
+            return if (failed) EXIT_FAILURE else 0;
+        }
+
+        fn on_init(
+        ) void
+        {
+            // Docking is required by the studio layouts and the dockspace.
+            zgui.io.setConfigFlags(
+                .{ .dock_enable = true, .nav_enable_keyboard = true },
+            );
+
+            // Creates the LabApp (orchestrator, CSP, plugins, built-ins).
+            const orch = abi.lab_app_orchestrator() orelse {
+                failed = true;
+                return;
+            };
+
+            inline for (0..count)
+                |i|
+            {
+                const Act = @TypeOf(activities[i]);
+                const reg = activities[i].register(allocator)
+                catch {
+                    failed = true;
+                    return;
+                };
+                registered[i] = .{
+                    .ptr = reg,
+                    .destroy = struct {
+                        fn destroy(
+                            ptr: *anyopaque,
+                        ) void
+                        {
+                            const r: *Act.Registration = @ptrCast(
+                                @alignCast(ptr),
+                            );
+                            r.destroy();
+                        }
+                    }.destroy,
+                };
+                if (reg.register_with(orch) == false)
+                {
+                    failed = true;
+                    return;
+                }
+                abi.lab_orchestrator_activate_activity(
+                    orch,
+                    reg.owned_name.ptr,
+                );
+            }
+
+            if (options.maybe_post_init)
+                |post_init|
+            {
+                post_init();
+            }
+        }
+
+        fn on_draw(
+        ) void
+        {
+            frames += 1;
+
+            zgui.newFrame();
+            if (abi.gApp().Gui)
+                |gui|
+            {
+                gui();
+            }
+            zgui.render();
+            c.ImGui_ImplLabGL_RenderDrawData(@ptrCast(zgui.getDrawData()));
+        }
+
+        fn quit_requested(
+        ) bool
+        {
+            if (failed)
+            {
+                return true;
+            }
+            if (options.maybe_max_frames)
+                |max|
+            {
+                if (frames >= max)
+                {
+                    return true;
+                }
+            }
+            if (abi.gApp().IsRunning)
+                |is_running|
+            {
+                return is_running() == false;
+            }
+            return false;
+        }
+
+        fn on_cleanup(
+        ) void
+        {
+            if (options.maybe_pre_shutdown)
+                |pre_shutdown|
+            {
+                pre_shutdown();
+            }
+
+            // The orchestrator calls into activities while it shuts down, so
+            // the registrations (callback contexts) outlive it.
+            abi.lab_app_destroy();
+
+            for (&registered)
+                |*maybe_reg|
+            {
+                if (maybe_reg.*)
+                    |reg|
+                {
+                    reg.destroy(reg.ptr);
+                    maybe_reg.* = null;
+                }
+            }
+        }
+    };
+}
+
+test "app_wrapper: tuple detection"
+{
+    try std.testing.expect(is_tuple(@TypeOf(.{ 1, 2 })));
+    try std.testing.expect(!is_tuple(struct { a: u8 }));
+    try std.testing.expect(!is_tuple(u8));
+}

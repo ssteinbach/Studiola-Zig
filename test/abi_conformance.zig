@@ -159,6 +159,11 @@ test "ABI: PluginDescriptor matches StudioCore.hpp"
     try check_pair(abi.PluginDescriptor, c.LabPluginDescriptor);
 }
 
+test "ABI: App matches App.h"
+{
+    try check_pair(abi.App, c.App);
+}
+
 test "ABI: window mode constants match StudioCore.hpp"
 {
     try std.testing.expectEqual(
@@ -196,6 +201,9 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
             "lab_orchestrator_is_activity_ui_visible",
             "lab_orchestrator_get_studio_count",
             "lab_orchestrator_get_studio_name",
+            "gApp",
+            "lab_app_orchestrator",
+            "lab_app_destroy",
         },
     ) |name|
     {

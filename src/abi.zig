@@ -300,3 +300,46 @@ test "abi: orchestrator handle is opaque and non-zero sized structs exist"
     try std.testing.expect(@sizeOf(Activity) > 0);
     try std.testing.expect(@sizeOf(ViewInteraction) > 0);
 }
+
+/// `App` from `Core/App.h`: the C application interface MeshulaLab's LabApp
+/// fills in (`gApp()`).
+pub const App = extern struct {
+    Init: ?*const fn (
+        ?*anyopaque,
+        c_int,
+        ?[*]?[*:0]u8,
+        c_int,
+        c_int,
+    ) callconv(.c) void = null,
+    Gui: ?*const fn (
+    ) callconv(.c) void = null,
+    Cleanup: ?*const fn (
+    ) callconv(.c) void = null,
+    FileDrop: ?*const fn (
+        c_int,
+        ?[*]?[*:0]const u8,
+    ) callconv(.c) void = null,
+    IsRunning: ?*const fn (
+    ) callconv(.c) bool = null,
+    PowerSave: ?*const fn (
+    ) callconv(.c) bool = null,
+    SetPowerSave: ?*const fn (
+        bool,
+    ) callconv(.c) void = null,
+    BeginFrame: ?*const fn (
+        c_int,
+        c_int,
+    ) callconv(.c) void = null,
+    PresentFrame: ?*const fn (
+    ) callconv(.c) void = null,
+};
+
+/// The LabApp singleton's App table (creates the LabApp on first use).
+pub extern fn gApp(
+) *App;
+/// The LabApp's orchestrator. Owned by the LabApp, not by the caller.
+pub extern fn lab_app_orchestrator(
+) ?*Orchestrator;
+/// Destroys the LabApp singleton (and with it the orchestrator).
+pub extern fn lab_app_destroy(
+) void;
