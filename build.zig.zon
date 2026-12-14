@@ -1,0 +1,18 @@
+.{
+    .name = .studiola,
+    .version = "0.0.1",
+    .fingerprint = 0x9edfb12c579ac0ab,
+    .minimum_zig_version = "0.17.1",
+    .dependencies = .{
+        // Sibling checkouts for now. Fork URLs and hashes replace the paths
+        // once the build.zig changes are pushed (todo x-upstream).
+        .LabGL = .{ .path = "../LabGL" },
+        .MeshulaLab = .{ .path = "../MeshulaLab" },
+    },
+    .paths = .{
+        "build.zig",
+        "build.zig.zon",
+        "src",
+        "test",
+    },
+}
