@@ -15,14 +15,6 @@
 const std = @import("std");
 const meshula_build = @import("MeshulaLab");
 
-/// C++ compilation arguments for the MeshulaLab shim.
-const CXX_ARGS = [_][]const u8{
-    "-std=c++20",
-    "-fno-sanitize=undefined",
-    "-Wall",
-    "-Wextra",
-};
-
 /// build options for the studiola-zig project
 pub const Options = struct {
     optimize: std.builtin.OptimizeMode,
@@ -154,49 +146,6 @@ pub fn module_with_tests_and_artifact(
     }
 
     return mod;
-}
-
-/// The C++ shim that registers Zig activities as real MeshulaLab::Activity
-/// objects (see src/shim/zig_activity.cpp). A static library: its MeshulaLab
-/// symbols resolve when the host links LabRavenCore. Also part of `check` and
-/// `test`, so it must at least compile.
-pub fn cpp_shim_library(
-    b: *std.Build,
-    options: Options,
-    meshulalab: *std.Build.Dependency,
-) *std.Build.Step.Compile
-{
-    const shim_mod = b.createModule(
-        .{
-            .target = options.target,
-            .optimize = options.optimize,
-            .link_libc = true,
-            .link_libcpp = true,
-        },
-    );
-    shim_mod.addCSourceFiles(
-        .{
-            .files = &.{"src/shim/zig_activity.cpp"},
-            .flags = &CXX_ARGS,
-        },
-    );
-    shim_mod.addIncludePath(meshulalab.path("src/Core"));
-    shim_mod.addIncludePath(meshulalab.path("src"));
-    shim_mod.addIncludePath(meshulalab.namedLazyPath("labcmd2_include"));
-
-    const shim = b.addLibrary(
-        .{
-            .name = "studiola_shim",
-            .linkage = .static,
-            .root_module = shim_mod,
-        },
-    );
-    b.installArtifact(shim);
-
-    options.test_step.dependOn(&shim.step);
-    options.all_check_step.dependOn(&shim.step);
-
-    return shim;
 }
 
 /// ABI conformance: the real MeshulaLab headers, translated by translate-c,
@@ -496,7 +445,19 @@ pub fn build(
 
     meshula_build.export_runtime(b, meshulalab);
 
-    const shim = cpp_shim_library(b, options, meshulalab);
+    const shim = meshula_build.cpp_shim_library(
+        b,
+        meshulalab,
+        .{
+            .name = "studiola_shim",
+            .source = b.path("src/shim/zig_activity.cpp"),
+            .target = options.target,
+            .optimize = options.optimize,
+        },
+    );
+    b.installArtifact(shim);
+    options.test_step.dependOn(&shim.step);
+    options.all_check_step.dependOn(&shim.step);
 
     const studiola = module_with_tests_and_artifact(
         "studiola",
