@@ -13,6 +13,7 @@
 //!   check                 everything compiles (for zls)
 
 const std = @import("std");
+const meshula_build = @import("MeshulaLab");
 
 /// C++ compilation arguments for the MeshulaLab shim.
 const CXX_ARGS = [_][]const u8{
@@ -165,8 +166,6 @@ pub fn cpp_shim_library(
     meshulalab: *std.Build.Dependency,
 ) *std.Build.Step.Compile
 {
-    const labcmd2 = meshulalab.builder.dependency("LabCmd2", .{});
-
     const shim_mod = b.createModule(
         .{
             .target = options.target,
@@ -183,7 +182,7 @@ pub fn cpp_shim_library(
     );
     shim_mod.addIncludePath(meshulalab.path("src/Core"));
     shim_mod.addIncludePath(meshulalab.path("src"));
-    shim_mod.addIncludePath(labcmd2.path("include"));
+    shim_mod.addIncludePath(meshulalab.namedLazyPath("labcmd2_include"));
 
     const shim = b.addLibrary(
         .{
@@ -282,7 +281,7 @@ pub fn orchestrator_smoke_test(
         },
     );
     test_mod.linkLibrary(shim);
-    test_mod.linkLibrary(meshulalab.artifact("LabRavenCore"));
+    meshula_build.link_core(test_mod, meshulalab);
 
     const smoke = b.addTest(
         .{
@@ -303,42 +302,9 @@ pub fn orchestrator_smoke_test(
     options.all_check_step.dependOn(&smoke.step);
 }
 
-/// Installs the shared libraries a Studiola executable loads (LabRavenCore
-/// and
-/// LabGL's labgl, rgfw, imgui, implot and zlgl dylibs) into <prefix>/lib and
-/// gives `exe` an rpath to them, so it runs from <prefix>/bin from any
-/// directory.
-pub fn install_runtime_libraries(
-    b: *std.Build,
-    exe: *std.Build.Step.Compile,
-    meshulalab: *std.Build.Dependency,
-    labgl: *std.Build.Dependency,
-) void
-{
-    b.installArtifact(meshulalab.artifact("LabRavenCore"));
-    for (
-        [_][]const u8{
-            "labgl",
-            "labgl_rgfw",
-            "labgl_imgui",
-            "labgl_implot",
-            "zlgl",
-        },
-    ) |name|
-    {
-        b.installArtifact(labgl.artifact(name));
-    }
-    if (exe.rootModuleTarget().os.tag.isDarwin())
-    {
-        b.installArtifact(labgl.artifact("labgl_metal_window"));
-    }
-    exe.root_module.addRPathSpecial(
-        if (exe.rootModuleTarget().os.tag.isDarwin()) (
-            "@executable_path/../lib"
-        )
-        else "$ORIGIN/../lib",
-    );
-}
+/// Preserve the application-facing installer while MeshulaLab owns the
+/// runtime.
+pub const install_runtime_libraries = meshula_build.install_runtime_libraries;
 
 /// An executable that uses the `studiola` module, with install and run steps
 /// (`run-<name>`; arguments after `--` are passed through).
@@ -349,8 +315,6 @@ pub fn example_executable(
     comptime main_file_name: []const u8,
     options: Options,
     studiola: *std.Build.Module,
-    meshulalab: *std.Build.Dependency,
-    labgl: *std.Build.Dependency,
 ) *std.Build.Step.Compile
 {
     const exe = b.addExecutable(
@@ -369,7 +333,7 @@ pub fn example_executable(
         },
     );
 
-    install_runtime_libraries(b, exe, meshulalab, labgl);
+    meshula_build.add_runtime_rpath(exe);
 
     const install_exe_step = b.addInstallArtifact(exe, .{});
     const install_step = b.step(
@@ -424,9 +388,7 @@ pub fn add_plugin(
         },
     );
     lib.root_module.addRPathSpecial(
-        if (lib.rootModuleTarget().os.tag.isDarwin()) (
-            "@loader_path/../lib"
-        )
+        if (lib.rootModuleTarget().os.tag.isDarwin()) ("@loader_path/../lib")
         else "$ORIGIN/../lib",
     );
 
@@ -456,7 +418,6 @@ pub fn smoke_hello_step(
     host: *std.Build.Step.Compile,
     plugin: *std.Build.Step.Compile,
     meshulalab: *std.Build.Dependency,
-    labgl: *std.Build.Dependency,
 ) void
 {
     const stage = b.addWriteFiles();
@@ -469,35 +430,7 @@ pub fn smoke_hello_step(
         b.pathJoin(&.{ "plugins", plugin.out_filename }),
     );
 
-    var libs: std.ArrayList(*std.Build.Step.Compile) = .empty;
-    libs.append(b.allocator, meshulalab.artifact("LabRavenCore")) catch @panic("OOM");
-    for (
-        [_][]const u8{
-            "labgl",
-            "labgl_rgfw",
-            "labgl_imgui",
-            "labgl_implot",
-            "zlgl",
-        },
-    ) |name|
-    {
-        libs.append(b.allocator, labgl.artifact(name)) catch @panic("OOM");
-    }
-    if (host.rootModuleTarget().os.tag.isDarwin())
-    {
-        libs.append(
-            b.allocator,
-            labgl.artifact("labgl_metal_window"),
-        ) catch @panic("OOM");
-    }
-    for (libs.items)
-        |lib|
-    {
-        _ = stage.addCopyFile(
-            lib.getEmittedBin(),
-            b.pathJoin(&.{ "lib", lib.out_filename }),
-        );
-    }
+    meshula_build.stage_runtime(stage, meshulalab);
 
     const run = std.Build.Step.Run.create(b, "smoke-hello");
     run.addFileArg(host_path);
@@ -561,20 +494,8 @@ pub fn build(
         .{ .target = options.target, .optimize = options.optimize },
     );
 
-    // LabGL, built dynamically with the same arguments as MeshulaLab's own
-    // dependency on it, so both resolve to ONE build: one shared imgui.
-    const labgl = b.dependency(
-        "LabGL",
-        .{
-            .target = options.target,
-            .optimize = options.optimize,
-            .linkage = std.builtin.LinkMode.dynamic,
-        },
-    );
+    meshula_build.export_runtime(b, meshulalab);
 
-    //
-    // modules and artifacts
-    //
     const shim = cpp_shim_library(b, options, meshulalab);
 
     const studiola = module_with_tests_and_artifact(
@@ -585,12 +506,12 @@ pub fn build(
             .fpath = "src/root.zig",
             .deps = &.{
                 .{ .name = "build_options", .module = build_options_mod },
-                .{ .name = "zlgl", .module = labgl.module("zlgl") },
+                .{ .name = "zlgl", .module = meshulalab.module("zlgl") },
             },
         },
     );
     studiola.linkLibrary(shim);
-    studiola.linkLibrary(meshulalab.artifact("LabRavenCore"));
+    meshula_build.link_core(studiola, meshulalab);
 
     abi_conformance_test(b, options, meshulalab);
 
@@ -603,8 +524,6 @@ pub fn build(
         "examples/hello.zig",
         options,
         studiola,
-        meshulalab,
-        labgl,
     );
 
     const hello_plugin = add_plugin(
@@ -616,5 +535,5 @@ pub fn build(
         studiola,
     );
 
-    smoke_hello_step(b, hello, hello_plugin, meshulalab, labgl);
+    smoke_hello_step(b, hello, hello_plugin, meshulalab);
 }
