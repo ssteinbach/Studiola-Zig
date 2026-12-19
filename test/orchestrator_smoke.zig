@@ -129,3 +129,19 @@ test "Orchestrator: an activity with only draw set activates safely"
     abi.lab_orchestrator_destroy(orch);
     reg.destroy();
 }
+
+test "Orchestrator: provider lookup borrows the original state and rejects duplicates"
+{
+    const CounterProvider = studiola.Provider(Counter, "test.Counter");
+    var first: Counter = .{};
+    var second: Counter = .{};
+    const orch = abi.lab_orchestrator_create().?;
+    defer abi.lab_orchestrator_destroy(orch);
+    try std.testing.expect(CounterProvider.find(orch) == null);
+    try CounterProvider.register_with(orch, &first);
+    try std.testing.expectError(
+        error.ProviderAlreadyRegistered,
+        CounterProvider.register_with(orch, &second),
+    );
+    try std.testing.expect(CounterProvider.find(orch) == &first);
+}

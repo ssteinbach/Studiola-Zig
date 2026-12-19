@@ -186,6 +186,8 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
         .{
             "lab_orchestrator_create",
             "lab_orchestrator_destroy",
+            "lab_orchestrator_register_provider",
+            "lab_orchestrator_find_provider",
             "lab_orchestrator_register_activity",
             "lab_orchestrator_register_studio",
             "lab_orchestrator_activate_studio",
@@ -203,6 +205,7 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
             "lab_orchestrator_get_studio_name",
             "gApp",
             "lab_app_orchestrator",
+            "lab_app_orchestrator_with_providers",
             "lab_app_destroy",
         },
     ) |name|

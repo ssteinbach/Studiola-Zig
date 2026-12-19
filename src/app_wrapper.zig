@@ -35,6 +35,8 @@ const c = zlgl.c;
 pub const Options = struct {
     title: [:0]const u8 = "Studiola",
     size: [2]i32 = .{ 1280, 800 },
+    /// Borrowed provider states must remain alive until main returns.
+    providers: []const abi.Provider = &.{},
     /// Names of other registered activities (for example from plugins) to
     /// activate at startup, after the ones passed to `main`.
     also_activate: []const [:0]const u8 = &.{},
@@ -48,7 +50,8 @@ pub const Options = struct {
     maybe_max_frames: ?u32 = null,
 };
 
-// Planned (see STUDIOLA_ZIG_DESIGN.md 4.3): layout spec, plugin dir override, file drop, logger.
+// Planned (see STUDIOLA_ZIG_DESIGN.md 4.3): layout spec, plugin dir override,
+// file drop, logger.
 
 /// The exit code `main` returns when the host fails to start.
 pub const EXIT_FAILURE: u8 = 1;
@@ -157,7 +160,14 @@ fn RunnerFor(
             );
 
             // Creates the LabApp (orchestrator, CSP, plugins, built-ins).
-            const orch = abi.lab_app_orchestrator() orelse {
+            const orch = abi.lab_app_orchestrator_with_providers(
+                options.providers.ptr,
+                options.providers.len,
+            ) orelse {
+                std.log.err(
+                    "studiola: could not initialize app providers",
+                    .{},
+                );
                 failed = true;
                 return;
             };

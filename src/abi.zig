@@ -231,6 +231,14 @@ pub extern fn lab_orchestrator_create(
 pub extern fn lab_orchestrator_destroy(
     orch: *Orchestrator,
 ) void;
+pub extern fn lab_orchestrator_register_provider(
+    orch: *Orchestrator,
+    provider: *const Provider,
+) bool;
+pub extern fn lab_orchestrator_find_provider(
+    orch: *Orchestrator,
+    name: [*:0]const u8,
+) ?*const Provider;
 pub extern fn lab_orchestrator_register_activity(
     orch: *Orchestrator,
     activity: *Activity,
@@ -349,6 +357,10 @@ pub extern fn gApp(
 ) *App;
 /// The LabApp's orchestrator. Owned by the LabApp, not by the caller.
 pub extern fn lab_app_orchestrator(
+) ?*Orchestrator;
+pub extern fn lab_app_orchestrator_with_providers(
+    providers: [*]const Provider,
+    count: usize,
 ) ?*Orchestrator;
 /// Destroys the LabApp singleton (and with it the orchestrator).
 pub extern fn lab_app_destroy(
