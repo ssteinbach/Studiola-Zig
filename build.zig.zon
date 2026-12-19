@@ -4,7 +4,10 @@
     .fingerprint = 0x9edfb12c579ac0ab,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .MeshulaLab = .{ .path = "../MeshulaLab" },
+        .MeshulaLab = .{
+            .url = "git+https://codeberg.org/Meshula/MeshulaLab.git#3b06f34ba02f199377f7715732810a0dce01ab0e",
+            .hash = "MeshulaLab-1.0.0-waZJvfxgEABtTr7N4CO1tdolKzMuovKhWBdY61sl6pjM",
+        },
     },
     .paths = .{
         "build.zig",
