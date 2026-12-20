@@ -156,7 +156,10 @@ test "color spaces decode an sRGB ramp, retain alpha and reject unsupported tran
         : (n += 1)
     {
         try t.expect(n < 256);
-        try c.convert(name, c.linear, &.{});
+        const space = c.spaceAt(n).?;
+        try t.expectEqual(space, c.fromName(name).?);
+        try t.expectEqualStrings(name, c.nameOf(space).?);
+        try c.convertNamed(name, "lin_rec709_scene", &.{});
     }
     try t.expect(n > 0);
     var pixels: [256][4]f32 = undefined;
@@ -169,10 +172,10 @@ test "color spaces decode an sRGB ramp, retain alpha and reject unsupported tran
     const original = pixels;
     try t.expectError(
         error.UnsupportedColorSpace,
-        c.convert("no-such-space", c.linear, &pixels),
+        c.convertNamed("no-such-space", "lin_rec709_scene", &pixels),
     );
     try t.expectEqualDeep(original, pixels);
-    try c.convert(c.srgb, c.linear, &pixels);
+    try c.convert(.srgb_rec709, .linear_rec709, &pixels);
     for (pixels, original)
         |p, source|
     {
@@ -184,7 +187,7 @@ test "color spaces decode an sRGB ramp, retain alpha and reject unsupported tran
         try t.expectApproxEqAbs(@as(f32, 1), p[2], 0.0001);
         try t.expectEqual(source[3], p[3]);
     }
-    try c.convert(c.linear, c.srgb, &pixels);
+    try c.convert(.linear_rec709, .srgb_rec709, &pixels);
     for (pixels, original)
         |p, source|
     {
@@ -194,4 +197,26 @@ test "color spaces decode an sRGB ramp, retain alpha and reject unsupported tran
         error.UnsupportedProfile,
         c.iccToSrgb("broken", &pixels),
     );
+}
+
+test "color aliases, unsupported IDs and named conversion match the typed path"
+{
+    const c = studiola.color;
+    const t = std.testing;
+    try t.expectEqual(c.Space.srgb_rec709, c.fromName("srgb_texture").?);
+    try t.expect(c.fromName("acescg\x00bad") == null);
+    try t.expect(c.spaceAt(c.spaceCount()) == null);
+    const future: c.Space = @enumFromInt(0xfffffff0);
+    try t.expect(c.nameOf(future) == null);
+    var v = [_][4]f32{.{ 0.5, 0, 1, 0.25 }};
+    var named = v;
+    try t.expectError(
+        error.UnsupportedColorSpace,
+        c.convert(future, .linear_rec709, &v),
+    );
+    try t.expectEqualDeep(named, v);
+    try c.convertNamed("srgb_texture", "lin_rec709_scene", &named);
+    try c.convert(.srgb_rec709, .linear_rec709, &v);
+    try t.expectEqualDeep(named, v);
+    try t.expectApproxEqAbs(@as(f32, 0.21404114), v[0][0], 0.0001);
 }

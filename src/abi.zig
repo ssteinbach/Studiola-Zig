@@ -366,6 +366,43 @@ pub extern fn lab_app_orchestrator_with_providers(
 pub extern fn lab_app_destroy(
 ) void;
 
+/// Stable LabColor IDs. Verified against LabColor.h by the ABI tests.
+pub const ColorSpace = enum(u32) {
+    linear_ap1 = 0x101,
+    linear_ap0 = 0x102,
+    linear_rec709 = 0x103,
+    linear_p3d65 = 0x104,
+    linear_rec2020 = 0x105,
+    linear_adobergb = 0x106,
+    linear_ciexyzd65 = 0x107,
+    srgb_rec709 = 0x201,
+    g24_rec709 = 0x301,
+    g22_rec709 = 0x302,
+    g18_rec709 = 0x303,
+    srgb_ap1 = 0x202,
+    g22_ap1 = 0x304,
+    srgb_p3d65 = 0x203,
+    g22_adobergb = 0x305,
+    _,
+};
+
+pub extern fn lab_color_space_count(
+) usize;
+pub extern fn lab_color_space_at(
+    index: usize,
+) u32;
+pub extern fn lab_color_space_from_name(
+    name: [*:0]const u8,
+) u32;
+pub extern fn lab_color_space_to_name(
+    space: u32,
+) ?[*:0]const u8;
+pub extern fn lab_color_convert_rgba_id(
+    from: u32,
+    to: u32,
+    rgba: [*]f32,
+    count: usize,
+) bool;
 pub extern fn lab_color_space_name(
     index: usize,
 ) ?[*:0]const u8;

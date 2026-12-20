@@ -4,10 +4,8 @@
     .fingerprint = 0x9edfb12c579ac0ab,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .MeshulaLab = .{
-            .url = "git+https://codeberg.org/Meshula/MeshulaLab.git#3b06f34ba02f199377f7715732810a0dce01ab0e",
-            .hash = "MeshulaLab-1.0.0-waZJvfxgEABtTr7N4CO1tdolKzMuovKhWBdY61sl6pjM",
-        },
+        // Use the workspace provider API until its published revision is pinned (pal-pin).
+        .MeshulaLab = .{ .path = "../MeshulaLab" },
     },
     .paths = .{
         "build.zig",

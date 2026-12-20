@@ -207,6 +207,11 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
             "lab_app_orchestrator",
             "lab_app_orchestrator_with_providers",
             "lab_app_destroy",
+            "lab_color_space_count",
+            "lab_color_space_at",
+            "lab_color_space_from_name",
+            "lab_color_space_to_name",
+            "lab_color_convert_rgba_id",
             "lab_color_space_name",
             "lab_color_convert_rgba",
             "lab_color_icc_to_srgb",
@@ -261,6 +266,27 @@ test "ABI: same_type rejects a changed signature"
                     ?*anyopaque,
                 ) void,
             ),
+        );
+    }
+}
+
+test "ABI: all Zig color IDs match the LabColor header"
+{
+    const info = @typeInfo(abi.ColorSpace).@"enum";
+    try std.testing.expectEqual(
+        @as(usize, c.LAB_COLOR_CATALOG_SIZE),
+        info.field_names.len,
+    );
+    try std.testing.expectEqual(
+        @sizeOf(c.LabColorSpace),
+        @sizeOf(abi.ColorSpace),
+    );
+    inline for (info.field_names, info.field_values)
+        |name, id|
+    {
+        try std.testing.expectEqual(
+            @as(u32, id),
+            @as(u32, @field(c, "LAB_COLOR_" ++ name)),
         );
     }
 }
