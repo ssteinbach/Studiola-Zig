@@ -365,3 +365,19 @@ pub extern fn lab_app_orchestrator_with_providers(
 /// Destroys the LabApp singleton (and with it the orchestrator).
 pub extern fn lab_app_destroy(
 ) void;
+
+pub extern fn lab_color_space_name(
+    index: usize,
+) ?[*:0]const u8;
+pub extern fn lab_color_convert_rgba(
+    from: [*:0]const u8,
+    to: [*:0]const u8,
+    rgba: [*]f32,
+    count: usize,
+) bool;
+pub extern fn lab_color_icc_to_srgb(
+    profile: [*]const u8,
+    length: usize,
+    rgba: [*]f32,
+    count: usize,
+) bool;

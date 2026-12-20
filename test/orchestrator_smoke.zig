@@ -145,3 +145,53 @@ test "Orchestrator: provider lookup borrows the original state and rejects dupli
     );
     try std.testing.expect(CounterProvider.find(orch) == &first);
 }
+
+test "color spaces decode an sRGB ramp, retain alpha and reject unsupported transforms"
+{
+    const c = studiola.color;
+    const t = std.testing;
+    var n: usize = 0;
+    while (c.spaceName(n))
+        |name|
+        : (n += 1)
+    {
+        try t.expect(n < 256);
+        try c.convert(name, c.linear, &.{});
+    }
+    try t.expect(n > 0);
+    var pixels: [256][4]f32 = undefined;
+    for (&pixels, 0..)
+        |*p, i|
+    {
+        const value = @as(f32, @floatFromInt(i)) / 255;
+        p.* = .{ value, 0, 1, value };
+    }
+    const original = pixels;
+    try t.expectError(
+        error.UnsupportedColorSpace,
+        c.convert("no-such-space", c.linear, &pixels),
+    );
+    try t.expectEqualDeep(original, pixels);
+    try c.convert(c.srgb, c.linear, &pixels);
+    for (pixels, original)
+        |p, source|
+    {
+        const v = source[0];
+        const expected = if (v <= 0.04045) v / 12.92
+        else std.math.pow(f32, (v + 0.055) / 1.055, 2.4);
+        try t.expectApproxEqAbs(expected, p[0], 0.0001);
+        try t.expectApproxEqAbs(@as(f32, 0), p[1], 0.0001);
+        try t.expectApproxEqAbs(@as(f32, 1), p[2], 0.0001);
+        try t.expectEqual(source[3], p[3]);
+    }
+    try c.convert(c.linear, c.srgb, &pixels);
+    for (pixels, original)
+        |p, source|
+    {
+        try t.expectApproxEqAbs(source[0], p[0], 0.0002);
+    }
+    try t.expectError(
+        error.UnsupportedProfile,
+        c.iccToSrgb("broken", &pixels),
+    );
+}

@@ -207,6 +207,9 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
             "lab_app_orchestrator",
             "lab_app_orchestrator_with_providers",
             "lab_app_destroy",
+            "lab_color_space_name",
+            "lab_color_convert_rgba",
+            "lab_color_icc_to_srgb",
         },
     ) |name|
     {
