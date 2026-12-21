@@ -10,6 +10,7 @@ pub const build_hash: []const u8 = build_options.hash;
 
 pub const abi = @import("abi.zig");
 pub const color = @import("color.zig");
+pub const commands = @import("commands.zig");
 pub const Provider = @import("provider.zig").Provider;
 pub const Activity = @import("activity.zig").Activity;
 pub const app_wrapper = @import("app_wrapper.zig");

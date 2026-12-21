@@ -3,6 +3,13 @@
 Zig wrapper for Studiola.  Also provides an "app_wrapper" to make it simple to
 make apps and that fit in the studiola framework.
 
+## Zig API documentation
+
+Run `zig build docs` (or `zig build docs-studiola`) to generate the Studiola
+module documentation in `zig-out/docs/studiola/`. Serve it locally with
+`python3 -m http.server 8000 --directory zig-out/docs` and open
+`http://localhost:8000/studiola/`.
+
 ## LabColor
 
 Use the typed API for known spaces.
