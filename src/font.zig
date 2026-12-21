@@ -18,7 +18,9 @@ pub const Preference = struct {
 
 /// Font bytes borrowed by ImGui until its context is destroyed.
 pub const Loaded = struct {
+    /// Caller-owned font data, borrowed by the atlas.
     bytes: []u8,
+    /// Logical font size in pixels.
     size: f32,
 
     /// Select the loaded font before the first ImGui frame.
@@ -156,6 +158,13 @@ fn read_preferred(
     };
 }
 
+// Access the C-backed font atlas from the pinned ImGui 1.91 wrapper in tests.
+// zfw: allow snake-case -- existing C symbol
+extern fn zguiIoGetFontsTexDataAsRgba32(
+    width: *c_int,
+    height: *c_int,
+) [*]u8;
+
 test "Font: preference fallback and environment override"
 {
     const testing = std.testing;
@@ -185,13 +194,6 @@ test "Font: preference fallback and environment override"
         == null,
     );
 }
-
-// Access the C-backed font atlas from the pinned ImGui 1.91 wrapper in tests.
-// zfw: allow snake-case -- existing C symbol
-extern fn zguiIoGetFontsTexDataAsRgba32(
-    width: *c_int,
-    height: *c_int,
-) [*]u8;
 
 test "Font: installed PixelCode becomes the ImGui default"
 {

@@ -43,6 +43,33 @@ is unloaded. The current LabApp shutdown order unloads its plugin loader
 before releasing cached plugin instances. Plugin cleanup at shutdown may
 therefore be incomplete, pending the native teardown-order fix.
 
+### Default UI font
+
+Set `Options.maybe_preferred_font` when calling `app_wrapper.main` to choose a
+TrueType or OpenType UI font and its size in logical pixels.
+
+```zig
+.{
+    .title = "My Studio",
+    .maybe_preferred_font = .{ .path = "PixelCode.ttf", .size = 16 },
+}
+```
+
+The Hello example prefers PixelCode at 16 pixels. The wrapper checks the
+working directory and, on macOS, `~/Library/Fonts` for a preferred filename.
+If the preferred font is missing, ImGui uses its standard default.
+
+Override the font or size for any Studiola-Zig app from the shell.
+
+```sh
+export STUDIOLA_FONT_PATH="$HOME/Library/Fonts/PixelCode.ttf"
+export STUDIOLA_FONT_SIZE=16
+zig build run-hello
+```
+
+Use `STUDIOLA_FONT_PATH= zig build run-hello` to select the standard ImGui
+font for one run. The environment path must name a valid font file.
+
 ## Headless orchestrator
 
 A custom host can use the typed adapters with a standalone orchestrator.
