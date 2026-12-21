@@ -174,6 +174,10 @@ fn RunnerFor(
                 .{ .dock_enable = true, .nav_enable_keyboard = true },
             );
 
+            // ImGui is ready. Create the shared plotting context before the
+            // host or any activity can issue ImPlot calls.
+            zplot.init();
+
             // Creates the LabApp (orchestrator, CSP, plugins, built-ins).
             const orch = abi.lab_app_orchestrator_with_providers(
                 options.providers.ptr,
