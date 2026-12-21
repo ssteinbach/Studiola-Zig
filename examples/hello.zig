@@ -56,6 +56,7 @@ pub fn main(
         },
         .{
             .title = "Studiola Hello",
+            .maybe_preferred_font = .{ .path = "PixelCode.ttf" },
             .maybe_max_frames = max_frames,
             // from zig-out/plugins/libhello-plugin.dylib, if installed
             .also_activate = &.{"Hello Plugin"},

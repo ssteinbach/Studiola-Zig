@@ -27,10 +27,14 @@
 const std = @import("std");
 const zlgl = @import("zlgl");
 const abi = @import("abi.zig");
+const font = @import("font.zig");
 
 const zgui = zlgl.zgui;
 const zplot = zlgl.zplot;
 const c = zlgl.c;
+
+/// An optional default font preference for a windowed app.
+pub const FontPreference = font.Preference;
 
 /// Initial window options and lifecycle hooks. Borrowed state, names,
 /// provider descriptions and function pointers must remain valid throughout
@@ -40,6 +44,9 @@ pub const Options = struct {
     title: [:0]const u8 = "Studiola",
     /// Requested initial window width and height, in window coordinates.
     size: [2]i32 = .{ 1280, 800 },
+    /// Preferred default ImGui font, searched locally if present.
+    /// STUDIOLA_FONT_PATH and STUDIOLA_FONT_SIZE override the preference.
+    maybe_preferred_font: ?FontPreference = null,
     /// Provider descriptors registered before activity activation requests.
     /// Their original states must remain alive until `main` returns.
     providers: []const abi.Provider = &.{},
@@ -104,7 +111,25 @@ pub fn main(
     const tuple = if (comptime is_tuple(@TypeOf(activities))) activities
     else .{activities};
     const Runner = RunnerFor(@TypeOf(tuple));
-    return Runner.run(init.gpa, tuple, options);
+    const maybe_font = font.load(
+        init.gpa,
+        init.io,
+        init.environ_map,
+        options.maybe_preferred_font,
+    )
+    catch |err| blk: {
+        std.log.warn(
+            "studiola: font preference ignored ({s})",
+            .{@errorName(err)},
+        );
+        break :blk null;
+    };
+    defer if (maybe_font)
+        |loaded_font|
+    {
+        loaded_font.deinit(init.gpa);
+    };
+    return Runner.run(init.gpa, tuple, options, maybe_font);
 }
 
 fn is_tuple(
@@ -127,6 +152,7 @@ fn RunnerFor(
         var allocator: std.mem.Allocator = undefined;
         var activities: Tuple = undefined;
         var options: Options = undefined;
+        var maybe_font: ?font.Loaded = null;
         var registered: [count]?Registered = @splat(null);
         var frames: u32 = 0;
         var failed: bool = false;
@@ -137,11 +163,13 @@ fn RunnerFor(
             gpa: std.mem.Allocator,
             tuple: Tuple,
             opts: Options,
+            loaded_font: ?font.Loaded,
         ) u8
         {
             allocator = gpa;
             activities = tuple;
             options = opts;
+            maybe_font = loaded_font;
             frames = 0;
             failed = false;
             initialized = false;
@@ -158,6 +186,7 @@ fn RunnerFor(
                 },
             );
 
+            maybe_font = null;
             if (window_ok == false)
             {
                 std.log.err("studiola: could not create the window", .{});
@@ -173,6 +202,12 @@ fn RunnerFor(
             zgui.io.setConfigFlags(
                 .{ .dock_enable = true, .nav_enable_keyboard = true },
             );
+
+            if (maybe_font)
+                |loaded|
+            {
+                _ = loaded.install();
+            }
 
             // ImGui is ready. Create the shared plotting context before the
             // host or any activity can issue ImPlot calls.
