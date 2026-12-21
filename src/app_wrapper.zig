@@ -32,21 +32,30 @@ const zgui = zlgl.zgui;
 const zplot = zlgl.zplot;
 const c = zlgl.c;
 
+/// Initial window options and lifecycle hooks. Borrowed state, names,
+/// provider descriptions and function pointers must remain valid throughout
+/// the blocking `main` call.
 pub const Options = struct {
+    /// NUL-terminated title of the host window.
     title: [:0]const u8 = "Studiola",
+    /// Requested initial window width and height, in window coordinates.
     size: [2]i32 = .{ 1280, 800 },
-    /// Borrowed provider states must remain alive until main returns.
+    /// Provider descriptors registered before activity activation requests.
+    /// Their original states must remain alive until `main` returns.
     providers: []const abi.Provider = &.{},
     /// Names of other registered activities (for example from plugins) to
     /// activate at startup, after the ones passed to `main`.
     also_activate: []const [:0]const u8 = &.{},
-    /// Called once after the activities are registered and activated.
+    /// Called after provider/activity registration and startup activation
+    /// requests. The actual activations are deferred to host service.
     maybe_post_init: ?*const fn (
     ) void = null,
-    /// Called once before the host shuts down.
+    /// Called during window cleanup, before destroying LabApp. This may
+    /// run after a partial initialization failure. Keep it safe in that case.
     maybe_pre_shutdown: ?*const fn (
     ) void = null,
-    /// Exit after this many frames (smoke tests, CI).
+    /// Stop when the draw-frame counter reaches this limit. Null runs until
+    /// the window or host requests shutdown.
     maybe_max_frames: ?u32 = null,
 };
 
@@ -68,8 +77,14 @@ const Registered = struct {
     ) void,
 };
 
-/// Runs the app until the window closes or the LabApp's Quit is chosen.
-/// `activities` is one `Studiola.Activity(T)` or a tuple of them.
+/// Run the host window until it closes, the app requests Quit, or the
+/// optional
+/// frame limit is reached. Call on the main/UI thread, at most once per
+/// process. `activities` is one typed `Activity(T)` or a tuple of activities.
+/// This blocks until the host has destroyed its orchestrator and
+/// registrations.
+/// The caller retains ownership of all Activity and Provider state. Returns
+/// 0 on normal exit and `EXIT_FAILURE` when startup fails or run is repeated.
 pub fn main(
     init: std.process.Init,
     activities: anytype,

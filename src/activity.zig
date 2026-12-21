@@ -9,11 +9,14 @@
 //!         .draw = Viewer.draw,
 //!     };
 //!     const reg = try act.register(allocator);
-//!     _ = reg.register_with(orch);
-//!     ... run, then lab_app_destroy() ...
+//!     if (!reg.register_with(orch)) {
+//!         reg.destroy();
+//!         return error.RegistrationFailed;
+//!     }
+//!     ... service and destroy the orchestrator ...
 //!     reg.destroy(); // only after the orchestrator is gone
 //!
-//! The `LabActivity` callbacks receive `instance`; it points at a heap
+//! The `LabActivity` callbacks receive `instance`, which points at a heap
 //! `Registration` that holds the typed state pointer and the Zig function
 //! pointers, and the C thunks dispatch through it.
 //!
@@ -24,18 +27,24 @@
 //! its own `Activity` subclass the instance and forwards each callback to the
 //! Zig table with the Zig context. It copies the table, so only the
 //! Registration (context) and `state` must outlive the orchestrator: destroy
-//! the Registration after the orchestrator is destroyed (`lab_app_destroy`). `state` stays owned by
-//! the caller.
+//! the Registration after the orchestrator is destroyed. `state` stays owned
+//! by the caller. In an app, `app_wrapper.main` handles this sequence.
 
 const std = @import("std");
 const abi = @import("abi.zig");
 
+/// Borrowed view and input state passed to Activity callbacks.
 pub const ViewInteraction = abi.ViewInteraction;
 
 /// Value of `GetABIVersion` for activities (MeshulaLab's
 /// `labraven_activity_abi_version`).
 pub const ACTIVITY_ABI_VERSION: c_int = 1;
 
+/// Construct a typed activity description for app-owned state `T`. Fill in
+/// any optional Zig callbacks, then pass it to `app_wrapper.main` or create
+/// a `Registration` for a manually managed host. The shim translates these
+/// Zig callbacks to MeshulaLab's C++ Activity interface. All host callbacks
+/// run on the host/UI thread when dispatched by the host.
 pub fn Activity(
     comptime T: type,
 ) type
@@ -45,63 +54,100 @@ pub fn Activity(
 
         /// Shown in menus and used to activate by name. Copied on register.
         name: [:0]const u8,
+        /// Caller-owned state at a stable address through host teardown.
         state: *T,
 
+        /// Build the activity UI when the host dispatches active activity
+        /// UIs.
+        /// The callback borrows view state only until it returns. Own the
+        /// ImGui window scopes used by this activity and honor UI visibility
+        /// if needed.
         draw: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
+        /// Update an active activity during service, with elapsed seconds.
         update: ?*const fn (
             *T,
             f32,
         ) void = null,
+        /// Called when activation is applied, including subsequent activation
+        /// requests. The state is already allocated by its owner.
         activate: ?*const fn (
             *T,
         ) void = null,
+        /// Called when deactivation is applied. The state remains available
+        /// to later activations. Release final resources during owner
+        /// cleanup.
         deactivate: ?*const fn (
             *T,
         ) void = null,
+        /// Contribute items in the host main menu for an active activity.
         menu: ?*const fn (
             *T,
         ) void = null,
+        /// Optional toolbar contribution for a host that dispatches it.
+        /// The standard LabApp loop currently has no automatic toolbar pass.
         toolbar: ?*const fn (
             *T,
         ) void = null,
+        /// Draw to the host viewport during the rendering pass beneath UI.
+        /// Borrow the view details for the duration of the callback.
         render: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
+        /// Bid for a viewport hover dispatch. Return -1 to decline, or a
+        /// nonnegative priority. The greatest bid wins.
         hover_bid: ?*const fn (
             *T,
             *const ViewInteraction,
         ) i32 = null,
+        /// Handle a viewport hover when this activity wins the hover bid.
         hovering: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
+        /// Bid for a viewport drag dispatch. Return -1 to decline. The host
+        /// selects the greatest nonnegative bid for that dispatch.
         drag_bid: ?*const fn (
             *T,
             *const ViewInteraction,
         ) i32 = null,
+        /// Handle a viewport drag when this activity wins the drag bid.
+        /// Use `start` and `end` from the borrowed interaction state.
         dragging: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
-        /// Copied on register.
+        /// Optional descriptive text exposed via the C Documentation
+        /// callback.
+        /// Copied on registration.
         documentation: ?[:0]const u8 = null,
 
-        /// The heap object behind `LabActivity.instance`.
+        /// Heap-allocated Zig callback context and owned metadata. The C++
+        /// shim wraps this table and borrows the registration until teardown.
+        /// Keep it and the original state alive at their current addresses.
+        /// Treat bookkeeping fields as internal storage.
         pub const Registration = struct {
+            /// Allocator that owns this registration and copied metadata.
             allocator: std.mem.Allocator,
+            /// Copied callback configuration with a borrowed state pointer.
             fns: Self,
+            /// Registration-owned NUL-terminated activity name.
             owned_name: [:0]u8,
+            /// Registration-owned optional documentation text.
             maybe_owned_documentation: ?[:0]u8,
+            /// C callback table whose instance points at this registration.
             lab_activity: abi.Activity,
             /// The owner that created this Registration, if it is not the
             /// caller (plugin.zig keeps its per-activity handle here).
             maybe_owner: ?*anyopaque = null,
 
-            /// The pointer to give `lab_orchestrator_register_activity`.
+            /// Borrow the Zig callback table. Use `register_with` for a host
+            /// or the plugin construction shim to wrap it as a C++ Activity.
+            /// The raw `lab_orchestrator_register_activity` function expects
+            /// a native C++ instance when `instance` is non-null.
             pub fn lab(
                 self: *Registration,
             ) *abi.Activity
@@ -109,10 +155,11 @@ pub fn Activity(
                 return &self.lab_activity;
             }
 
-            /// Registers with the orchestrator through the C++ shim
-            /// (src/shim/zig_activity.cpp). The shim copies the callback
-            /// table, so only `state` and this Registration (the callback
-            /// context) must outlive the orchestrator.
+            /// Register with the orchestrator through the C++ shim. Returns
+            /// true when the factory is registered. The host normally creates
+            /// and caches the native Activity on first lookup. Use unique
+            /// names to avoid replacing an existing factory. The registration
+            /// and state must outlive all host callbacks.
             pub fn register_with(
                 self: *Registration,
                 orch: *abi.Orchestrator,
@@ -124,6 +171,9 @@ pub fn Activity(
                 );
             }
 
+            /// Free the registration and copied metadata. Call only before
+            /// registration or after its host and callback users are gone.
+            /// The original app-owned state is not freed.
             pub fn destroy(
                 self: *Registration,
             ) void
@@ -139,7 +189,10 @@ pub fn Activity(
             }
         };
 
-        /// Builds the C struct and its backing Registration.
+        /// Allocate a registration and its backing C table. This prepares
+        /// callbacks and copies the name and documentation but does not
+        /// publish a factory or activate the activity. The caller owns the
+        /// returned registration and separately owns the state.
         pub fn register(
             self: Self,
             allocator: std.mem.Allocator,

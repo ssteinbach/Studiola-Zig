@@ -27,12 +27,14 @@
 //! `hover_bid`, `hovering`, `drag_bid`, `dragging` (the signatures of
 //! `Activity(T)`), optionally `lab_documentation: [:0]const u8`,
 //! `init(allocator) !T` (default: `.{}`) and `deinit(*T, allocator)`.
-//! One instance exists per activation.
+//! Each successful CreateActivity call allocates one state instance. The
+//! current host caches created activities by name, so activation and
+//! deactivation can reuse state. The matching DestroyActivity callback
+//! invokes `deinit`, as does a later creation failure after successful init.
+//! Hosts must release created instances before unloading the plugin library.
 //!
-//! Plugins hand MeshulaLab a C++ `Activity` (made by the shim in
-//! src/shim/zig_activity.cpp) because LabApp casts the `instance` of a
-//! plugin's activity to `Activity*`; a Zig object there would corrupt memory.
-//! See todos ml-instance-sync and sz-shim-revisit.
+//! The shim in src/shim/zig_activity.cpp supplies the native C++ Activity
+//! instance expected by LabApp. Zig state lives behind its callback adapter.
 
 const std = @import("std");
 const abi = @import("abi.zig");
@@ -47,7 +49,8 @@ const zgui = @import("zlgl").zgui;
 /// activities must be created and destroyed on the UI thread.
 var live_activities: usize = 0;
 
-fn track_created() void
+fn track_created(
+) void
 {
     if (live_activities == 0)
     {
@@ -56,7 +59,8 @@ fn track_created() void
     live_activities += 1;
 }
 
-fn track_destroyed() void
+fn track_destroyed(
+) void
 {
     live_activities -= 1;
     if (live_activities == 0)
@@ -83,7 +87,7 @@ const HOOKS = [_][:0]const u8{
     "dragging",
 };
 
-/// The per-activation object behind a plugin activity.
+/// The per-created-instance object behind a plugin activity.
 fn Handle(
     comptime T: type,
 ) type
@@ -101,10 +105,10 @@ fn hook(
     comptime name: []const u8,
 ) @FieldType(Activity(T), name)
 {
-    return if (comptime @hasDecl(T, name))
-        @field(T, name)
-    else
-        null;
+    return (
+        if (comptime @hasDecl(T, name)) @field(T, name)
+        else null
+    );
 }
 
 fn create_one(
@@ -140,10 +144,10 @@ fn create_one_or_error(
     var typed: Activity(T) = .{
         .name = T.lab_name,
         .state = &handle.state,
-        .documentation = if (comptime @hasDecl(T, "lab_documentation"))
+        .documentation = if (comptime @hasDecl(T, "lab_documentation")) (
             T.lab_documentation
-        else
-            null,
+        )
+        else null,
     };
     inline for (HOOKS)
         |hook_name|
@@ -156,8 +160,10 @@ fn create_one_or_error(
     registration.maybe_owner = handle;
     handle.registration = registration;
 
-    const lab_activity = abi.studiola_make_zig_activity(registration.lab())
-    orelse return error.OutOfMemory;
+    const lab_activity = (
+        abi.studiola_make_zig_activity(registration.lab())
+        orelse return error.OutOfMemory
+    );
     track_created();
     return lab_activity;
 }
@@ -171,7 +177,9 @@ fn destroy_one(
     const registration: *Activity(T).Registration = @ptrCast(
         @alignCast(context),
     );
-    const handle: *Handle(T) = @ptrCast(@alignCast(registration.maybe_owner.?));
+    const handle: *Handle(T) = @ptrCast(
+        @alignCast(registration.maybe_owner.?),
+    );
     const allocator = handle.allocator;
     if (comptime @hasDecl(T, "deinit"))
     {
@@ -182,8 +190,15 @@ fn destroy_one(
     track_destroyed();
 }
 
-/// The descriptor functions for `spec`. `export_plugin` exports
-/// `get_descriptor`; tests call it directly.
+/// Generate a static activity-plugin descriptor from a comptime specification
+/// containing `.name`, `.version` and `.activities`, a tuple of activity
+/// types.
+/// Types declare a unique `lab_name`, optional `lab_documentation` and the
+/// hooks supported by `Activity(T)`. Each create allocates state using the C
+/// allocator and optional `init`, and each destroy calls optional `deinit`.
+/// The current helper advertises no provider or studio factories. Create and
+/// destroy activities on the UI thread. Keep the plugin library loaded while
+/// any callbacks or created instances are in use.
 pub fn Plugin(
     comptime spec: anytype,
 ) type
@@ -197,7 +212,8 @@ pub fn Plugin(
             if (!@hasDecl(T, "lab_name"))
             {
                 @compileError(
-                    "plugin activity " ++ @typeName(T)
+                    "plugin activity "
+                    ++ @typeName(T)
                     ++ " needs `pub const lab_name: [:0]const u8`",
                 );
             }
@@ -217,6 +233,8 @@ pub fn Plugin(
     };
 
     return struct {
+        /// Static descriptor in plugin storage. The host borrows this table
+        /// and its metadata for as long as the shared library is loaded.
         pub const descriptor: abi.PluginDescriptor = .{
             .GetABIVersion = abi_version,
             .GetProvenance = provenance,
@@ -238,6 +256,8 @@ pub fn Plugin(
             .DestroyStudio = no_destroy_studio,
         };
 
+        /// C-callable accessor for the static descriptor. Normally exported
+        /// as `LabGetPluginDescriptor` by `export_plugin`.
         pub fn get_descriptor(
         ) callconv(.c) ?*const abi.PluginDescriptor
         {
@@ -278,7 +298,13 @@ pub fn Plugin(
             index: c_int,
         ) callconv(.c) ?[*:0]const u8
         {
-            if (index < 0 or index >= count) return null;
+            if (
+                index < 0
+                or index >= count
+            )
+            {
+                return null;
+            }
             return names[@intCast(index)].ptr;
         }
 
@@ -361,9 +387,10 @@ pub fn Plugin(
     };
 }
 
-/// Exports `LabGetPluginDescriptor` for the plugin described by `spec`
-/// (`.name`, `.version`, `.activities`). Call it from a `comptime` block in
-/// the plugin's root file.
+/// Export the `LabGetPluginDescriptor` entry point for the activity plugin
+/// described by `spec` (`.name`, `.version`, `.activities`). Call once from a
+/// `comptime` block in the shared library root. Build against the same
+/// MeshulaLab and zlgl runtime ABI as the host. Use the host's ImGui context.
 pub fn export_plugin(
     comptime spec: anytype,
 ) void
@@ -465,7 +492,10 @@ test "plugin: a created activity is a C++ Activity that forwards to Zig"
     try std.testing.expectEqual(@as(u32, 1), TestActivity.inits);
     // the instance is the shim's C++ object, not the Zig handle
     try std.testing.expect(lab.instance != null);
-    try std.testing.expectEqualStrings("TestActivity", std.mem.span(lab.name.?));
+    try std.testing.expectEqualStrings(
+        "TestActivity",
+        std.mem.span(lab.name.?),
+    );
     try std.testing.expect(lab.RunUI != null);
     try std.testing.expect(lab.Update == null);
     try std.testing.expectEqualStrings(
