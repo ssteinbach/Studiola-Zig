@@ -9,7 +9,7 @@
 //!             Studiola.Activity(Viewer){
 //!                 .name = "Viewer",
 //!                 .state = &viewer,
-//!                 .draw = Viewer.draw,
+//!                 .maybe_draw = Viewer.draw,
 //!             },
 //!             .{ .title = "Log Viewer" },
 //!         );
@@ -31,7 +31,7 @@ const font = @import("font.zig");
 
 const zgui = zlgl.zgui;
 const zplot = zlgl.zplot;
-const c = zlgl.c;
+const native = zlgl.c;
 
 /// An optional default font preference for a windowed app.
 pub const FontPreference = font.Preference;
@@ -242,10 +242,10 @@ fn RunnerFor(
                             ptr: *anyopaque,
                         ) void
                         {
-                            const r: *Act.Registration = @ptrCast(
+                            const registration: *Act.Registration = @ptrCast(
                                 @alignCast(ptr),
                             );
-                            r.destroy();
+                            registration.destroy();
                         }
                     }.destroy,
                 };
@@ -283,13 +283,15 @@ fn RunnerFor(
             frames += 1;
 
             zgui.newFrame();
-            if (abi.gApp().Gui)
+            if (abi.g_app().maybe_gui)
                 |gui|
             {
                 gui();
             }
             zgui.render();
-            c.ImGui_ImplLabGL_RenderDrawData(@ptrCast(zgui.getDrawData()));
+            native.ImGui_ImplLabGL_RenderDrawData(
+                @ptrCast(zgui.getDrawData()),
+            );
         }
 
         fn quit_requested(
@@ -307,7 +309,7 @@ fn RunnerFor(
                     return true;
                 }
             }
-            if (abi.gApp().IsRunning)
+            if (abi.g_app().maybe_is_running)
                 |is_running|
             {
                 return is_running() == false;
@@ -346,6 +348,6 @@ fn RunnerFor(
 test "app_wrapper: tuple detection"
 {
     try std.testing.expect(is_tuple(@TypeOf(.{ 1, 2 })));
-    try std.testing.expect(!is_tuple(struct { a: u8 }));
+    try std.testing.expect(!is_tuple(struct { first: u8 }));
     try std.testing.expect(!is_tuple(u8));
 }

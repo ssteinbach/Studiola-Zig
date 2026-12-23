@@ -3,7 +3,7 @@
 //!
 //! Every struct is an `extern struct`, so its layout is the C layout. The
 //! conformance test in `test/abi_conformance.zig` compares sizes, alignments,
-//! field names, offsets and field/parameter types (structurally) with the real
+//! mapped field names, offsets and field/parameter types with the real
 //! headers through translate-c. Callbacks are checked by return and parameter
 //! types. Calling convention is not compared; the mirrors spell out
 //! `callconv(.c)` themselves.
@@ -15,17 +15,17 @@ const std = @import("std");
 /// uses framebuffer pixels. Other hosts supply their own view dimensions.
 pub const ViewDimensions = extern struct {
     /// Full view width.
-    w: f32,
+    width: f32,
     /// Full view height.
-    h: f32,
+    height: f32,
     /// Managed viewport X position supplied by the host.
-    wx: f32,
+    viewport_x: f32,
     /// Managed viewport Y position supplied by the host.
-    wy: f32,
+    viewport_y: f32,
     /// Viewport width.
-    ww: f32,
+    viewport_width: f32,
     /// Viewport height.
-    wh: f32,
+    viewport_height: f32,
 };
 
 /// View and pointer state passed by reference during host dispatch. Copy
@@ -36,9 +36,9 @@ pub const ViewInteraction = extern struct {
     /// Geometry supplied by the host.
     view: ViewDimensions,
     /// Pointer X relative to the viewport, in framebuffer pixels in LabApp.
-    x: f32,
+    pointer_x: f32,
     /// Pointer Y relative to the viewport, in framebuffer pixels in LabApp.
-    y: f32,
+    pointer_y: f32,
     /// Frame elapsed time in seconds.
     dt: f32,
     /// True on the first dispatch of a drag.
@@ -60,143 +60,143 @@ pub const WINDOW_MODE_FLOATING: u32 = 1 << 1;
 /// `instance` is non-null. Borrow callback arguments for the call duration.
 pub const Activity = extern struct {
     /// Callback context. See the registration path for its lifetime and type.
-    instance: ?*anyopaque = null,
+    maybe_instance: ?*anyopaque = null,
 
     // Lifecycle
     /// Called on activation after the host marks the activity active.
-    Activate: ?*const fn (
+    maybe_activate: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
     /// Called on deactivation after the host clears the active flag.
-    Deactivate: ?*const fn (
+    maybe_deactivate: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
     /// Per-service update callback for active activities, in elapsed seconds.
-    Update: ?*const fn (
+    maybe_update: ?*const fn (
         ?*anyopaque,
         f32,
     ) callconv(.c) void = null,
 
     // Rendering
     /// Viewport rendering pass for active activities.
-    Render: ?*const fn (
+    maybe_render: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
     /// Optional layout hook just before RunUI.
-    PreRunUI: ?*const fn (
+    maybe_pre_run_ui: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
     /// UI callback during the active activity UI pass. The callback owns its
     /// window scopes.
-    RunUI: ?*const fn (
+    maybe_run_ui: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
 
     // UI
     /// Main-menu contribution for active activities.
-    Menu: ?*const fn (
+    maybe_menu: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
     /// Optional toolbar hook for hosts that dispatch a toolbar pass.
-    ToolBar: ?*const fn (
+    maybe_toolbar: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
 
     // Viewport interaction
     /// Hover priority. The greatest nonnegative bid wins, -1 declines.
-    ViewportHoverBid: ?*const fn (
+    maybe_viewport_hover_bid: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) c_int = null,
     /// Hover behavior invoked for the winning activity.
-    ViewportHovering: ?*const fn (
+    maybe_viewport_hovering: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
     /// Drag priority. The greatest nonnegative bid wins, -1 declines.
-    ViewportDragBid: ?*const fn (
+    maybe_viewport_drag_bid: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) c_int = null,
     /// Drag behavior invoked for the winning activity.
-    ViewportDragging: ?*const fn (
+    maybe_viewport_dragging: ?*const fn (
         ?*anyopaque,
         *const ViewInteraction,
     ) callconv(.c) void = null,
 
     // Context sharing for plugins
     /// Optional hook for sharing the host ImPlot context with a plugin.
-    SetImPlotContext: ?*const fn (
+    maybe_set_implot_context: ?*const fn (
         ?*anyopaque,
         ?*anyopaque,
     ) callconv(.c) void = null,
 
     /// Optional borrowed NUL-terminated descriptive text.
-    Documentation: ?*const fn (
+    maybe_documentation: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) ?[*:0]const u8 = null,
 
     // Plugin metadata
     /// Version of the Activity ABI implemented by this table.
-    GetABIVersion: ?*const fn (
+    maybe_get_abi_version: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Optional NUL-terminated origin or build description.
-    GetProvenance: ?*const fn (
+    maybe_get_provenance: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
 
     /// NUL-terminated activity name. Ownership depends on the registration
     /// path.
-    name: ?[*:0]const u8 = null,
+    maybe_name: ?[*:0]const u8 = null,
     /// Host-managed activation state.
     active: bool = false,
     /// Host-managed UI visibility flag, separate from activation state.
-    uiVisible: bool = false,
+    ui_visible: bool = false,
     /// Layout management flags, using the WINDOW_MODE constants.
-    windowMode: u32 = WINDOW_MODE_FREE,
+    window_mode: u32 = WINDOW_MODE_FREE,
     /// Optional borrowed explicit window name.
-    windowName: ?[*:0]const u8 = null,
+    maybe_window_name: ?[*:0]const u8 = null,
     /// Layout-provided window X position when managed.
-    x: f32 = 0,
+    window_x: f32 = 0,
     /// Layout-provided window Y position when managed.
-    y: f32 = 0,
+    window_y: f32 = 0,
     /// Layout-provided window width when managed.
-    w: f32 = 0,
+    window_width: f32 = 0,
     /// Layout-provided window height when managed.
-    h: f32 = 0,
+    window_height: f32 = 0,
 };
 
 /// Raw C-compatible table for an application service. The foreign-provider
 /// registration API copies the table and name and borrows its state.
 pub const Provider = extern struct {
     /// Application-owned opaque provider state for foreign registration.
-    instance: ?*anyopaque = null,
+    maybe_instance: ?*anyopaque = null,
     /// Optional borrowed NUL-terminated description of this provider.
-    Documentation: ?*const fn (
+    maybe_documentation: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Provider ABI version callback, if supplied.
-    GetABIVersion: ?*const fn (
+    maybe_get_abi_version: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Optional origin or build description.
-    GetProvenance: ?*const fn (
+    maybe_get_provenance: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Nonempty NUL-terminated provider name, copied by foreign registration.
-    name: ?[*:0]const u8 = null,
+    maybe_name: ?[*:0]const u8 = null,
 };
 
 /// One named activity and its initial visibility/layout configuration.
 /// The Studio configuration callback returns a pointer to this entry.
 pub const ActivityConfig = extern struct {
     /// NUL-terminated name of a registered activity.
-    name: ?[*:0]const u8 = null,
+    maybe_name: ?[*:0]const u8 = null,
     /// Whether the activity UI visibility flag is set on Studio activation.
-    uiInitiallyVisible: bool = false,
+    ui_initially_visible: bool = false,
     /// Optional layout panel identifier.
-    panelId: ?[*:0]const u8 = null,
+    maybe_panel_id: ?[*:0]const u8 = null,
     /// Optional explicit ImGui window name.
-    windowName: ?[*:0]const u8 = null,
+    maybe_window_name: ?[*:0]const u8 = null,
 };
 
 /// Raw C-compatible Studio callback table describing a workspace.
@@ -207,52 +207,52 @@ pub const ActivityConfig = extern struct {
 /// while lifecycle callbacks receive the native adapter pointer.
 pub const Studio = extern struct {
     /// Context supplied to Studio callbacks, kept alive by the registrant.
-    instance: ?*anyopaque = null,
+    maybe_instance: ?*anyopaque = null,
 
     /// Optional call on Studio activation. Required for a foreign non-null
     /// context.
-    Activate: ?*const fn (
+    maybe_activate: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
     /// Optional call on Studio deactivation. Required for a foreign non-null
     /// context.
-    Deactivate: ?*const fn (
+    maybe_deactivate: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) void = null,
 
     /// Return the number of entries in the current configuration.
-    GetActivityCount: ?*const fn (
+    maybe_get_activity_count: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) c_int = null,
     /// Return a borrowed entry by zero-based index, or null to skip it.
-    GetActivityConfig: ?*const fn (
+    maybe_get_activity_config: ?*const fn (
         ?*anyopaque,
         c_int,
     ) callconv(.c) ?*const ActivityConfig = null,
     /// Whether activation deactivates activities not listed in the
     /// configuration. Defaults to true in the C adapter.
-    MustDeactivateUnrelatedActivities: ?*const fn (
+    maybe_must_deactivate_unrelated_activities: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) bool = null,
 
     /// Optional borrowed NUL-terminated descriptive text.
-    Documentation: ?*const fn (
+    maybe_documentation: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Optional callback returning a borrowed layout specification string.
-    GetLayoutSpec: ?*const fn (
+    maybe_get_layout_spec: ?*const fn (
         ?*anyopaque,
     ) callconv(.c) ?[*:0]const u8 = null,
 
     /// Version of the Studio ABI, if provided.
-    GetABIVersion: ?*const fn (
+    maybe_get_abi_version: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Optional origin or build description.
-    GetProvenance: ?*const fn (
+    maybe_get_provenance: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
 
     /// NUL-terminated Studio name, borrowed by the registration factory.
-    name: ?[*:0]const u8 = null,
+    maybe_name: ?[*:0]const u8 = null,
     /// Host-managed active flag.
     active: bool = false,
 };
@@ -265,63 +265,63 @@ pub const Studio = extern struct {
 /// objects using the matching plugin destroy callback before unloading.
 pub const PluginDescriptor = extern struct {
     /// Required framework ABI version used by the loader for compatibility.
-    GetABIVersion: ?*const fn (
+    maybe_get_abi_version: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Optional build or origin description.
-    GetProvenance: ?*const fn (
+    maybe_get_provenance: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Borrowed plugin name.
-    GetPluginName: ?*const fn (
+    maybe_get_plugin_name: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Borrowed plugin version string.
-    GetPluginVersion: ?*const fn (
+    maybe_get_plugin_version: ?*const fn (
     ) callconv(.c) ?[*:0]const u8 = null,
 
     /// Required count of activity types. Return zero for an empty category.
-    GetActivityCount: ?*const fn (
+    maybe_get_activity_count: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Borrowed activity name at a zero-based index, or null if invalid.
-    GetActivityName: ?*const fn (
+    maybe_get_activity_name: ?*const fn (
         c_int,
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Create an activity by exact name, or return null on failure.
-    CreateActivity: ?*const fn (
+    maybe_create_activity: ?*const fn (
         [*:0]const u8,
     ) callconv(.c) ?*Activity = null,
     /// Release an activity previously created by this descriptor.
-    DestroyActivity: ?*const fn (
+    maybe_destroy_activity: ?*const fn (
         ?*Activity,
     ) callconv(.c) void = null,
 
     /// Required count of provider types. Return zero for an empty category.
-    GetProviderCount: ?*const fn (
+    maybe_get_provider_count: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Borrowed provider name at a zero-based index, or null if invalid.
-    GetProviderName: ?*const fn (
+    maybe_get_provider_name: ?*const fn (
         c_int,
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Create a provider by name, or return null on failure.
-    CreateProvider: ?*const fn (
+    maybe_create_provider: ?*const fn (
         [*:0]const u8,
     ) callconv(.c) ?*Provider = null,
     /// Release a provider previously created by this descriptor.
-    DestroyProvider: ?*const fn (
+    maybe_destroy_provider: ?*const fn (
         ?*Provider,
     ) callconv(.c) void = null,
 
     /// Required count of Studio types. Return zero for an empty category.
-    GetStudioCount: ?*const fn (
+    maybe_get_studio_count: ?*const fn (
     ) callconv(.c) c_int = null,
     /// Borrowed Studio name at a zero-based index, or null if invalid.
-    GetStudioName: ?*const fn (
+    maybe_get_studio_name: ?*const fn (
         c_int,
     ) callconv(.c) ?[*:0]const u8 = null,
     /// Create a Studio by name, or return null on failure.
-    CreateStudio: ?*const fn (
+    maybe_create_studio: ?*const fn (
         [*:0]const u8,
     ) callconv(.c) ?*Studio = null,
     /// Release a Studio previously created by this descriptor.
-    DestroyStudio: ?*const fn (
+    maybe_destroy_studio: ?*const fn (
         ?*Studio,
     ) callconv(.c) void = null,
 };
@@ -478,18 +478,12 @@ pub extern fn lab_orchestrator_get_studio_name(
     index: c_int,
 ) ?[*:0]const u8;
 
-test "abi: orchestrator handle is opaque and non-zero sized structs exist"
-{
-    try std.testing.expect(@sizeOf(Activity) > 0);
-    try std.testing.expect(@sizeOf(ViewInteraction) > 0);
-}
-
 /// `App` from `Core/App.h`: the C application interface MeshulaLab's LabApp
 /// fills in (`gApp()`).
 pub const App = extern struct {
     /// Bind the supplied ImGui context and provide arguments and window size
     /// to initialization.
-    Init: ?*const fn (
+    maybe_init: ?*const fn (
         ?*anyopaque,
         c_int,
         ?[*]?[*:0]u8,
@@ -498,39 +492,41 @@ pub const App = extern struct {
     ) callconv(.c) void = null,
     /// Service the host and dispatch its rendering/UI during a live ImGui
     /// frame.
-    Gui: ?*const fn (
+    maybe_gui: ?*const fn (
     ) callconv(.c) void = null,
     /// Platform cleanup hook. The singleton is released separately by
     /// lab_app_destroy.
-    Cleanup: ?*const fn (
+    maybe_cleanup: ?*const fn (
     ) callconv(.c) void = null,
     /// Platform file-drop hook taking a count and borrowed path array.
-    FileDrop: ?*const fn (
+    maybe_file_drop: ?*const fn (
         c_int,
         ?[*]?[*:0]const u8,
     ) callconv(.c) void = null,
     /// Whether the host has not requested termination.
-    IsRunning: ?*const fn (
+    maybe_is_running: ?*const fn (
     ) callconv(.c) bool = null,
     /// Whether idle power saving is currently effective.
-    PowerSave: ?*const fn (
+    maybe_power_save: ?*const fn (
     ) callconv(.c) bool = null,
     /// Set the host power-saving preference.
-    SetPowerSave: ?*const fn (
+    maybe_set_power_save: ?*const fn (
         bool,
     ) callconv(.c) void = null,
     /// Prepare LabGL capture for a frame with framebuffer width and height.
-    BeginFrame: ?*const fn (
+    maybe_begin_frame: ?*const fn (
         c_int,
         c_int,
     ) callconv(.c) void = null,
     /// Finish LabGL capture for the frame.
-    PresentFrame: ?*const fn (
+    maybe_present_frame: ?*const fn (
     ) callconv(.c) void = null,
 };
 
 /// The LabApp singleton's App table (creates the LabApp on first use).
-pub extern fn gApp(
+pub const g_app = gApp;
+// zfw: allow snake-case -- native C symbol
+extern fn gApp(
 ) *App;
 /// Borrow the LabApp-owned orchestrator, creating LabApp on first use.
 /// Release the singleton with `lab_app_destroy`.
@@ -592,7 +588,7 @@ pub extern fn lab_color_space_at(
     index: usize,
 ) u32;
 /// Resolve a NUL-terminated name, alias or description to a stable ID.
-/// Returns zero when unavailable. Prefer `color.fromName` in Zig.
+/// Returns zero when unavailable. Prefer `color.from_name` in Zig.
 pub extern fn lab_color_space_from_name(
     name: [*:0]const u8,
 ) u32;
@@ -632,3 +628,9 @@ pub extern fn lab_color_icc_to_srgb(
     rgba: [*]f32,
     count: usize,
 ) bool;
+
+test "abi: orchestrator handle is opaque and non-zero sized structs exist"
+{
+    try std.testing.expect(@sizeOf(Activity) > 0);
+    try std.testing.expect(@sizeOf(ViewInteraction) > 0);
+}

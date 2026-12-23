@@ -21,7 +21,7 @@ pub const Options = struct {
     target: std.Build.ResolvedTarget,
 
     /// select which tests to run
-    test_filter: ?[]const u8 = null,
+    maybe_test_filter: ?[]const u8 = null,
 
     // common build steps to attach artifacts to
 
@@ -34,7 +34,7 @@ pub const Options = struct {
 };
 
 /// Returns the result of running `git rev-parse HEAD`, read from `.git`.
-pub fn rev_HEAD(
+pub fn rev_head(
     allocator: std.mem.Allocator,
     io: std.Io,
 ) ![]const u8
@@ -73,7 +73,6 @@ pub fn rev_HEAD(
 
 /// options for module_with_tests_and_artifact
 pub const CreateModuleOptions = struct {
-    b: *std.Build,
     options: Options,
     /// file path to root source file
     fpath: []const u8,
@@ -82,14 +81,15 @@ pub const CreateModuleOptions = struct {
 
 /// build a module w/ unit tests, docs, and the check step (for zls)
 pub fn module_with_tests_and_artifact(
+    b: *std.Build,
     comptime name: []const u8,
     opts: CreateModuleOptions,
 ) *std.Build.Module
 {
-    const mod = opts.b.addModule(
+    const mod = b.addModule(
         name,
         .{
-            .root_source_file = opts.b.path(opts.fpath),
+            .root_source_file = b.path(opts.fpath),
             .imports = opts.deps,
             .optimize = opts.options.optimize,
             .target = opts.options.target,
@@ -98,20 +98,20 @@ pub fn module_with_tests_and_artifact(
 
     // unit tests for the module
     const mod_unit_tests = unit_tests: {
-        const mod_unit_tests = opts.b.addTest(
+        const mod_unit_tests = b.addTest(
             .{
                 .name = "test-" ++ name,
                 .root_module = mod,
                 .filters = &.{
-                    opts.options.test_filter orelse &.{},
+                    opts.options.maybe_test_filter orelse &.{},
                 },
             },
         );
 
         // test runner step
-        const run_unit_tests = opts.b.addRunArtifact(mod_unit_tests);
+        const run_unit_tests = b.addRunArtifact(mod_unit_tests);
 
-        const mod_test_step = opts.b.step(
+        const mod_test_step = b.step(
             "test-" ++ name,
             "Run unit tests for " ++ name,
         );
@@ -123,7 +123,7 @@ pub fn module_with_tests_and_artifact(
 
     // docs
     {
-        const install_docs = opts.b.addInstallDirectory(
+        const install_docs = b.addInstallDirectory(
             .{
                 .source_dir = mod_unit_tests.getEmittedDocs(),
                 .install_dir = .prefix,
@@ -132,7 +132,7 @@ pub fn module_with_tests_and_artifact(
         );
 
         // each module gets an individual docs step
-        const docs_step = opts.b.step(
+        const docs_step = b.step(
             "docs-" ++ name,
             "Copy documentation artifacts to prefix path",
         );
@@ -179,7 +179,9 @@ pub fn abi_conformance_test(
             .name = "test-abi-conformance",
             .root_module = b.createModule(
                 .{
-                    .root_source_file = b.path("test/abi_conformance.zig"),
+                    .root_source_file = b.path(
+                        "test/abi_conformance.zig",
+                    ),
                     .target = options.target,
                     .optimize = options.optimize,
                     .imports = &.{
@@ -192,7 +194,7 @@ pub fn abi_conformance_test(
                 },
             ),
             .filters = &.{
-                options.test_filter orelse &.{},
+                options.maybe_test_filter orelse &.{},
             },
         },
     );
@@ -237,7 +239,7 @@ pub fn orchestrator_smoke_test(
             .name = "test-orchestrator-smoke",
             .root_module = test_mod,
             .filters = &.{
-                options.test_filter orelse &.{},
+                options.maybe_test_filter orelse &.{},
             },
         },
     );
@@ -392,6 +394,7 @@ pub fn smoke_hello_step(
     ).dependOn(&run.step);
 }
 
+/// Build the framework modules, tests, docs and examples.
 pub fn build(
     b: *std.Build,
 ) !void
@@ -402,7 +405,7 @@ pub fn build(
     const options = Options{
         .optimize = b.standardOptimizeOption(.{}),
         .target = b.standardTargetOptions(.{}),
-        .test_filter = b.option(
+        .maybe_test_filter = b.option(
             []const u8,
             "test-filter",
             "filter for tests to run",
@@ -428,7 +431,7 @@ pub fn build(
         build_options.addOption(
             []const u8,
             "hash",
-            (rev_HEAD(b.allocator, b.graph.io) catch "COULDNT READ HASH"),
+            (rev_head(b.allocator, b.graph.io) catch "COULDNT READ HASH"),
         );
     }
 
@@ -460,9 +463,9 @@ pub fn build(
     options.all_check_step.dependOn(&shim.step);
 
     const studiola = module_with_tests_and_artifact(
+        b,
         "studiola",
         .{
-            .b = b,
             .options = options,
             .fpath = "src/root.zig",
             .deps = &.{

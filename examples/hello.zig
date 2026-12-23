@@ -10,6 +10,7 @@ const Hello = struct {
     count: u32 = 0,
     frames: u32 = 0,
 
+    /// Draw and update the sample counter window.
     pub fn draw(
         self: *Hello,
         vi: *const Studiola.ViewInteraction,
@@ -30,11 +31,12 @@ const Hello = struct {
     }
 };
 
+/// Run the Hello window and optional bounded frame counter.
 pub fn main(
     init: std.process.Init,
 ) !u8
 {
-    var max_frames: ?u32 = null;
+    var maybe_max_frames: ?u32 = null;
     const args = try init.minimal.args.toSlice(init.arena.allocator());
     var i: usize = 1;
     while (i + 1 < args.len)
@@ -42,7 +44,7 @@ pub fn main(
     {
         if (std.mem.eql(u8, args[i], "--frames"))
         {
-            max_frames = try std.fmt.parseInt(u32, args[i + 1], 10);
+            maybe_max_frames = try std.fmt.parseInt(u32, args[i + 1], 10);
         }
     }
 
@@ -52,12 +54,12 @@ pub fn main(
         Studiola.Activity(Hello){
             .name = "Hello",
             .state = &hello,
-            .draw = Hello.draw,
+            .maybe_draw = Hello.draw,
         },
         .{
             .title = "Studiola Hello",
             .maybe_preferred_font = .{ .path = "PixelCode.ttf" },
-            .maybe_max_frames = max_frames,
+            .maybe_max_frames = maybe_max_frames,
             // from zig-out/plugins/libhello-plugin.dylib, if installed
             .also_activate = &.{"Hello Plugin"},
         },

@@ -6,7 +6,7 @@
 //!     const act = Activity(Viewer){
 //!         .name = "Viewer",
 //!         .state = &viewer,
-//!         .draw = Viewer.draw,
+//!         .maybe_draw = Viewer.draw,
 //!     };
 //!     const reg = try act.register(allocator);
 //!     if (!reg.register_with(orch)) {
@@ -62,68 +62,68 @@ pub fn Activity(
         /// The callback borrows view state only until it returns. Own the
         /// ImGui window scopes used by this activity and honor UI visibility
         /// if needed.
-        draw: ?*const fn (
+        maybe_draw: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
         /// Update an active activity during service, with elapsed seconds.
-        update: ?*const fn (
+        maybe_update: ?*const fn (
             *T,
             f32,
         ) void = null,
         /// Called when activation is applied, including subsequent activation
         /// requests. The state is already allocated by its owner.
-        activate: ?*const fn (
+        maybe_activate: ?*const fn (
             *T,
         ) void = null,
         /// Called when deactivation is applied. The state remains available
         /// to later activations. Release final resources during owner
         /// cleanup.
-        deactivate: ?*const fn (
+        maybe_deactivate: ?*const fn (
             *T,
         ) void = null,
         /// Contribute items in the host main menu for an active activity.
-        menu: ?*const fn (
+        maybe_menu: ?*const fn (
             *T,
         ) void = null,
         /// Optional toolbar contribution for a host that dispatches it.
         /// The standard LabApp loop currently has no automatic toolbar pass.
-        toolbar: ?*const fn (
+        maybe_toolbar: ?*const fn (
             *T,
         ) void = null,
         /// Draw to the host viewport during the rendering pass beneath UI.
         /// Borrow the view details for the duration of the callback.
-        render: ?*const fn (
+        maybe_render: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
         /// Bid for a viewport hover dispatch. Return -1 to decline, or a
         /// nonnegative priority. The greatest bid wins.
-        hover_bid: ?*const fn (
+        maybe_hover_bid: ?*const fn (
             *T,
             *const ViewInteraction,
         ) i32 = null,
         /// Handle a viewport hover when this activity wins the hover bid.
-        hovering: ?*const fn (
+        maybe_hovering: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
         /// Bid for a viewport drag dispatch. Return -1 to decline. The host
         /// selects the greatest nonnegative bid for that dispatch.
-        drag_bid: ?*const fn (
+        maybe_drag_bid: ?*const fn (
             *T,
             *const ViewInteraction,
         ) i32 = null,
         /// Handle a viewport drag when this activity wins the drag bid.
         /// Use `start` and `end` from the borrowed interaction state.
-        dragging: ?*const fn (
+        maybe_dragging: ?*const fn (
             *T,
             *const ViewInteraction,
         ) void = null,
         /// Optional descriptive text exposed via the C Documentation
         /// callback.
         /// Copied on registration.
-        documentation: ?[:0]const u8 = null,
+        maybe_documentation: ?[:0]const u8 = null,
 
         /// Heap-allocated Zig callback context and owned metadata. The C++
         /// shim wraps this table and borrows the registration until teardown.
@@ -202,7 +202,7 @@ pub fn Activity(
             errdefer allocator.destroy(reg);
             const name = try allocator.dupeSentinel(u8, self.name, 0);
             errdefer allocator.free(name);
-            const maybe_doc: ?[:0]u8 = if (self.documentation)
+            const maybe_doc: ?[:0]u8 = if (self.maybe_documentation)
                 |doc|
                 try allocator.dupeSentinel(u8, doc, 0)
             else
@@ -214,43 +214,59 @@ pub fn Activity(
                 .owned_name = name,
                 .maybe_owned_documentation = maybe_doc,
                 .lab_activity = .{
-                    .instance = reg,
-                    .Activate = if (self.activate != null) Thunks.activate
+                    .maybe_instance = reg,
+                    .maybe_activate = if (self.maybe_activate != null) (
+                        Thunks.activate
+                    )
                     else null,
-                    .Deactivate = (
-                        if (self.deactivate != null) Thunks.deactivate
+                    .maybe_deactivate = (
+                        if (self.maybe_deactivate != null) Thunks.deactivate
                         else null
                     ),
-                    .Update = if (self.update != null) Thunks.update else null,
-                    .Render = if (self.render != null) Thunks.render else null,
-                    .RunUI = if (self.draw != null) Thunks.draw else null,
-                    .Menu = if (self.menu != null) Thunks.menu else null,
-                    .ToolBar = if (self.toolbar != null) Thunks.toolbar
+                    .maybe_update = if (self.maybe_update != null) (
+                        Thunks.update
+                    )
                     else null,
-                    .ViewportHoverBid = (
-                        if (self.hover_bid != null) Thunks.hover_bid else null
+                    .maybe_render = if (self.maybe_render != null) (
+                        Thunks.render
+                    )
+                    else null,
+                    .maybe_run_ui = if (self.maybe_draw != null) Thunks.draw
+                    else null,
+                    .maybe_menu = if (self.maybe_menu != null) Thunks.menu
+                    else null,
+                    .maybe_toolbar = if (self.maybe_toolbar != null) (
+                        Thunks.toolbar
+                    )
+                    else null,
+                    .maybe_viewport_hover_bid = (
+                        if (self.maybe_hover_bid != null) Thunks.hover_bid
+                        else null
                     ),
-                    .ViewportHovering = (
-                        if (self.hovering != null) Thunks.hovering else null
+                    .maybe_viewport_hovering = (
+                        if (self.maybe_hovering != null) Thunks.hovering
+                        else null
                     ),
-                    .ViewportDragBid = (
-                        if (self.drag_bid != null) Thunks.drag_bid else null
+                    .maybe_viewport_drag_bid = (
+                        if (self.maybe_drag_bid != null) Thunks.drag_bid
+                        else null
                     ),
-                    .ViewportDragging = (
-                        if (self.dragging != null) Thunks.dragging else null
+                    .maybe_viewport_dragging = (
+                        if (self.maybe_dragging != null) Thunks.dragging
+                        else null
                     ),
                     // Always filled: with one shared imgui/implot dylib it is
                     // a no-op, and a plugin built against its own copy must
                     // still receive the context.
-                    .SetImPlotContext = Thunks.set_implot_context,
-                    .Documentation = (
+                    .maybe_set_implot_context = Thunks.set_implot_context,
+                    .maybe_documentation = (
                         if (maybe_doc != null) Thunks.documentation else null
                     ),
-                    .GetABIVersion = Thunks.abi_version,
-                    .GetProvenance = Thunks.provenance,
-                    .name = name.ptr,
+                    .maybe_get_abi_version = Thunks.abi_version,
+                    .maybe_get_provenance = Thunks.provenance,
+                    .maybe_name = name.ptr,
                     .active = false,
-                    .uiVisible = true,
+                    .ui_visible = true,
                 },
             };
             return reg;
@@ -268,11 +284,11 @@ pub fn Activity(
                 instance: ?*anyopaque,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                if (r.fns.activate)
+                const registration = from(instance);
+                if (registration.fns.maybe_activate)
                     |f|
                 {
-                    f(r.fns.state);
+                    f(registration.fns.state);
                 }
             }
 
@@ -280,11 +296,11 @@ pub fn Activity(
                 instance: ?*anyopaque,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                if (r.fns.deactivate)
+                const registration = from(instance);
+                if (registration.fns.maybe_deactivate)
                     |f|
                 {
-                    f(r.fns.state);
+                    f(registration.fns.state);
                 }
             }
 
@@ -293,8 +309,8 @@ pub fn Activity(
                 dt: f32,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.update.?(r.fns.state, dt);
+                const registration = from(instance);
+                registration.fns.maybe_update.?(registration.fns.state, dt);
             }
 
             fn render(
@@ -302,8 +318,8 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.render.?(r.fns.state, vi);
+                const registration = from(instance);
+                registration.fns.maybe_render.?(registration.fns.state, vi);
             }
 
             fn draw(
@@ -311,24 +327,24 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.draw.?(r.fns.state, vi);
+                const registration = from(instance);
+                registration.fns.maybe_draw.?(registration.fns.state, vi);
             }
 
             fn menu(
                 instance: ?*anyopaque,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.menu.?(r.fns.state);
+                const registration = from(instance);
+                registration.fns.maybe_menu.?(registration.fns.state);
             }
 
             fn toolbar(
                 instance: ?*anyopaque,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.toolbar.?(r.fns.state);
+                const registration = from(instance);
+                registration.fns.maybe_toolbar.?(registration.fns.state);
             }
 
             fn hover_bid(
@@ -336,8 +352,11 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) c_int
             {
-                const r = from(instance);
-                return r.fns.hover_bid.?(r.fns.state, vi);
+                const registration = from(instance);
+                return registration.fns.maybe_hover_bid.?(
+                    registration.fns.state,
+                    vi,
+                );
             }
 
             fn hovering(
@@ -345,8 +364,8 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.hovering.?(r.fns.state, vi);
+                const registration = from(instance);
+                registration.fns.maybe_hovering.?(registration.fns.state, vi);
             }
 
             fn drag_bid(
@@ -354,8 +373,11 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) c_int
             {
-                const r = from(instance);
-                return r.fns.drag_bid.?(r.fns.state, vi);
+                const registration = from(instance);
+                return registration.fns.maybe_drag_bid.?(
+                    registration.fns.state,
+                    vi,
+                );
             }
 
             fn dragging(
@@ -363,8 +385,8 @@ pub fn Activity(
                 vi: *const abi.ViewInteraction,
             ) callconv(.c) void
             {
-                const r = from(instance);
-                r.fns.dragging.?(r.fns.state, vi);
+                const registration = from(instance);
+                registration.fns.maybe_dragging.?(registration.fns.state, vi);
             }
 
             fn set_implot_context(
@@ -380,9 +402,9 @@ pub fn Activity(
                 instance: ?*anyopaque,
             ) callconv(.c) ?[*:0]const u8
             {
-                const r = from(instance);
+                const registration = from(instance);
                 return (
-                    if (r.maybe_owned_documentation)
+                    if (registration.maybe_owned_documentation)
                         |doc|
                         doc.ptr
                     else
@@ -418,7 +440,7 @@ const Counter = struct {
     ) void
     {
         self.draws += 1;
-        self.last_x = vi.x;
+        self.last_x = vi.pointer_x;
     }
 
     fn update(
@@ -443,7 +465,7 @@ const Counter = struct {
     ) i32
     {
         _ = self;
-        return @intFromFloat(vi.x);
+        return @intFromFloat(vi.pointer_x);
     }
 };
 
@@ -454,21 +476,27 @@ test "Activity: only provided callbacks get thunks"
         Activity(Counter){
             .name = "Counter",
             .state = &counter,
-            .draw = Counter.draw,
+            .maybe_draw = Counter.draw,
         }
     ).register(std.testing.allocator);
     defer reg.destroy();
 
     const lab = reg.lab();
-    try std.testing.expect(lab.RunUI != null);
-    try std.testing.expect(lab.Update == null);
-    try std.testing.expect(lab.Activate == null);
-    try std.testing.expect(lab.Menu == null);
-    try std.testing.expect(lab.ViewportHoverBid == null);
-    try std.testing.expect(lab.Documentation == null);
-    try std.testing.expect(lab.SetImPlotContext != null);
-    try std.testing.expectEqual(ACTIVITY_ABI_VERSION, lab.GetABIVersion.?());
-    try std.testing.expectEqualStrings("Counter", std.mem.span(lab.name.?));
+    try std.testing.expect(lab.maybe_run_ui != null);
+    try std.testing.expect(lab.maybe_update == null);
+    try std.testing.expect(lab.maybe_activate == null);
+    try std.testing.expect(lab.maybe_menu == null);
+    try std.testing.expect(lab.maybe_viewport_hover_bid == null);
+    try std.testing.expect(lab.maybe_documentation == null);
+    try std.testing.expect(lab.maybe_set_implot_context != null);
+    try std.testing.expectEqual(
+        ACTIVITY_ABI_VERSION,
+        lab.maybe_get_abi_version.?(),
+    );
+    try std.testing.expectEqualStrings(
+        "Counter",
+        std.mem.span(lab.maybe_name.?),
+    );
 }
 
 test "Activity: thunks dispatch to the typed state without a window"
@@ -478,23 +506,23 @@ test "Activity: thunks dispatch to the typed state without a window"
         Activity(Counter){
             .name = "Counter",
             .state = &counter,
-            .draw = Counter.draw,
-            .update = Counter.update,
-            .activate = Counter.activate,
-            .hover_bid = Counter.hover,
-            .documentation = "counts frames",
+            .maybe_draw = Counter.draw,
+            .maybe_update = Counter.update,
+            .maybe_activate = Counter.activate,
+            .maybe_hover_bid = Counter.hover,
+            .maybe_documentation = "counts frames",
         }
     ).register(std.testing.allocator);
     defer reg.destroy();
 
     const lab = reg.lab();
     var vi = std.mem.zeroes(ViewInteraction);
-    vi.x = 7;
+    vi.pointer_x = 7;
 
-    lab.Activate.?(lab.instance);
-    lab.Update.?(lab.instance, 0.25);
-    lab.RunUI.?(lab.instance, &vi);
-    lab.RunUI.?(lab.instance, &vi);
+    lab.maybe_activate.?(lab.maybe_instance);
+    lab.maybe_update.?(lab.maybe_instance, 0.25);
+    lab.maybe_run_ui.?(lab.maybe_instance, &vi);
+    lab.maybe_run_ui.?(lab.maybe_instance, &vi);
 
     try std.testing.expect(counter.activated);
     try std.testing.expectEqual(@as(u32, 2), counter.draws);
@@ -503,11 +531,11 @@ test "Activity: thunks dispatch to the typed state without a window"
     try std.testing.expectEqual(@as(f32, 7), counter.last_x);
     try std.testing.expectEqual(
         @as(c_int, 7),
-        lab.ViewportHoverBid.?(lab.instance, &vi),
+        lab.maybe_viewport_hover_bid.?(lab.maybe_instance, &vi),
     );
     try std.testing.expectEqualStrings(
         "counts frames",
-        std.mem.span(lab.Documentation.?(lab.instance).?),
+        std.mem.span(lab.maybe_documentation.?(lab.maybe_instance).?),
     );
 }
 
@@ -525,7 +553,10 @@ test "Activity: name and documentation are copied"
     defer reg.destroy();
 
     name_buf[0] = 'X';
-    try std.testing.expectEqualStrings("Temp", std.mem.span(reg.lab().name.?));
+    try std.testing.expectEqualStrings(
+        "Temp",
+        std.mem.span(reg.lab().maybe_name.?),
+    );
 }
 
 test "Activity: allocation failure leaks nothing"

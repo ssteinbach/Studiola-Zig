@@ -8,6 +8,10 @@
 //! LabCmd2 registry. ImGui and ImPlot are available via `zgui` and `zplot`.
 //! Keep Activity and Provider state alive until host teardown.
 
+const std = @import("std");
+const provider = @import("provider.zig");
+const activity = @import("activity.zig");
+const zlgl = @import("zlgl");
 const build_options = @import("build_options");
 
 /// The git revision studiola-zig was built from.
@@ -20,18 +24,18 @@ pub const color = @import("color.zig");
 /// Register host commands and query the shared LabCmd2 registry.
 pub const commands = @import("commands.zig");
 /// Typed, app-owned service registration and lookup by name.
-pub const Provider = @import("provider.zig").Provider;
+pub const Provider = provider.Provider;
 /// Typed Activity callback adapter backed by the MeshulaLab C++ shim.
-pub const Activity = @import("activity.zig").Activity;
+pub const Activity = activity.Activity;
 /// Windowed host lifecycle and activity registration helpers.
 pub const app_wrapper = @import("app_wrapper.zig");
 /// Generate the C descriptor and entry point for activity plugins.
 pub const plugin = @import("plugin.zig");
 
 /// Dear ImGui bindings for the host's shared ImGui context.
-pub const zgui = @import("zlgl").zgui;
+pub const zgui = zlgl.zgui;
 /// ImPlot bindings using the host's shared plotting context.
-pub const zplot = @import("zlgl").zplot;
+pub const zplot = zlgl.zplot;
 /// View geometry, frame time and input state supplied to Activity callbacks.
 pub const ViewInteraction = abi.ViewInteraction;
 
@@ -45,5 +49,5 @@ test "root: import framework modules"
 
 test "root: build hash is recorded"
 {
-    try @import("std").testing.expect(build_hash.len > 0);
+    try std.testing.expect(build_hash.len > 0);
 }

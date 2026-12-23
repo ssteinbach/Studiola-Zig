@@ -39,7 +39,7 @@ pub const Spec = extern struct {
     /// Callback that executes the operation and sets the reply.
     handler: Handler,
     /// Optional application-owned pointer forwarded to the handler.
-    context: ?*anyopaque = null,
+    maybe_context: ?*anyopaque = null,
 };
 
 /// Raw registration API. Returns 0 on success, 1 for invalid specifications,

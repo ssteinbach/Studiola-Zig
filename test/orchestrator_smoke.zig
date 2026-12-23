@@ -57,10 +57,10 @@ test "Orchestrator: a Zig activity runs through a live orchestrator"
         studiola.Activity(Counter){
             .name = "Counter",
             .state = &counter,
-            .activate = Counter.activate,
-            .deactivate = Counter.deactivate,
-            .update = Counter.update,
-            .draw = Counter.draw,
+            .maybe_activate = Counter.activate,
+            .maybe_deactivate = Counter.deactivate,
+            .maybe_update = Counter.update,
+            .maybe_draw = Counter.draw,
         }
     ).register(std.testing.allocator);
 
@@ -115,7 +115,7 @@ test "Orchestrator: an activity with only draw set activates safely"
         studiola.Activity(Counter){
             .name = "DrawOnly",
             .state = &counter,
-            .draw = Counter.draw,
+            .maybe_draw = Counter.draw,
         }
     ).register(std.testing.allocator);
 
@@ -146,22 +146,22 @@ test "Orchestrator: provider lookup borrows the original state and rejects dupli
     try std.testing.expect(CounterProvider.find(orch) == &first);
 }
 
-test "color spaces decode an sRGB ramp, retain alpha and reject unsupported transforms"
+test "Color: color spaces decode an sRGB ramp, retain alpha and reject unsupported transforms"
 {
-    const c = studiola.color;
-    const t = std.testing;
-    var n: usize = 0;
-    while (c.spaceName(n))
+    const color = studiola.color;
+    const testing = std.testing;
+    var space_index: usize = 0;
+    while (color.space_name(space_index))
         |name|
-        : (n += 1)
+        : (space_index += 1)
     {
-        try t.expect(n < 256);
-        const space = c.spaceAt(n).?;
-        try t.expectEqual(space, c.fromName(name).?);
-        try t.expectEqualStrings(name, c.nameOf(space).?);
-        try c.convertNamed(name, "lin_rec709_scene", &.{});
+        try testing.expect(space_index < 256);
+        const space = color.space_at(space_index).?;
+        try testing.expectEqual(space, color.from_name(name).?);
+        try testing.expectEqualStrings(name, color.name_of(space).?);
+        try color.convert_named(name, "lin_rec709_scene", &.{});
     }
-    try t.expect(n > 0);
+    try testing.expect(space_index > 0);
     var pixels: [256][4]f32 = undefined;
     for (&pixels, 0..)
         |*p, i|
@@ -170,53 +170,56 @@ test "color spaces decode an sRGB ramp, retain alpha and reject unsupported tran
         p.* = .{ value, 0, 1, value };
     }
     const original = pixels;
-    try t.expectError(
+    try testing.expectError(
         error.UnsupportedColorSpace,
-        c.convertNamed("no-such-space", "lin_rec709_scene", &pixels),
+        color.convert_named("no-such-space", "lin_rec709_scene", &pixels),
     );
-    try t.expectEqualDeep(original, pixels);
-    try c.convert(.srgb_rec709, .linear_rec709, &pixels);
+    try testing.expectEqualDeep(original, pixels);
+    try color.convert(.srgb_rec709, .linear_rec709, &pixels);
     for (pixels, original)
         |p, source|
     {
-        const v = source[0];
-        const expected = if (v <= 0.04045) v / 12.92
-        else std.math.pow(f32, (v + 0.055) / 1.055, 2.4);
-        try t.expectApproxEqAbs(expected, p[0], 0.0001);
-        try t.expectApproxEqAbs(@as(f32, 0), p[1], 0.0001);
-        try t.expectApproxEqAbs(@as(f32, 1), p[2], 0.0001);
-        try t.expectEqual(source[3], p[3]);
+        const value = source[0];
+        const expected = if (value <= 0.04045) value / 12.92
+        else std.math.pow(f32, (value + 0.055) / 1.055, 2.4);
+        try testing.expectApproxEqAbs(expected, p[0], 0.0001);
+        try testing.expectApproxEqAbs(@as(f32, 0), p[1], 0.0001);
+        try testing.expectApproxEqAbs(@as(f32, 1), p[2], 0.0001);
+        try testing.expectEqual(source[3], p[3]);
     }
-    try c.convert(.linear_rec709, .srgb_rec709, &pixels);
+    try color.convert(.linear_rec709, .srgb_rec709, &pixels);
     for (pixels, original)
         |p, source|
     {
-        try t.expectApproxEqAbs(source[0], p[0], 0.0002);
+        try testing.expectApproxEqAbs(source[0], p[0], 0.0002);
     }
-    try t.expectError(
+    try testing.expectError(
         error.UnsupportedProfile,
-        c.iccToSrgb("broken", &pixels),
+        color.icc_to_srgb("broken", &pixels),
     );
 }
 
-test "color aliases, unsupported IDs and named conversion match the typed path"
+test "Color: color aliases, unsupported IDs and named conversion match the typed path"
 {
-    const c = studiola.color;
-    const t = std.testing;
-    try t.expectEqual(c.Space.srgb_rec709, c.fromName("srgb_texture").?);
-    try t.expect(c.fromName("acescg\x00bad") == null);
-    try t.expect(c.spaceAt(c.spaceCount()) == null);
-    const future: c.Space = @enumFromInt(0xfffffff0);
-    try t.expect(c.nameOf(future) == null);
-    var v = [_][4]f32{.{ 0.5, 0, 1, 0.25 }};
-    var named = v;
-    try t.expectError(
-        error.UnsupportedColorSpace,
-        c.convert(future, .linear_rec709, &v),
+    const color = studiola.color;
+    const testing = std.testing;
+    try testing.expectEqual(
+        color.Space.srgb_rec709,
+        color.from_name("srgb_texture").?,
     );
-    try t.expectEqualDeep(named, v);
-    try c.convertNamed("srgb_texture", "lin_rec709_scene", &named);
-    try c.convert(.srgb_rec709, .linear_rec709, &v);
-    try t.expectEqualDeep(named, v);
-    try t.expectApproxEqAbs(@as(f32, 0.21404114), v[0][0], 0.0001);
+    try testing.expect(color.from_name("acescg\x00bad") == null);
+    try testing.expect(color.space_at(color.space_count()) == null);
+    const future: color.Space = @enumFromInt(0xfffffff0);
+    try testing.expect(color.name_of(future) == null);
+    var value = [_][4]f32{.{ 0.5, 0, 1, 0.25 }};
+    var named = value;
+    try testing.expectError(
+        error.UnsupportedColorSpace,
+        color.convert(future, .linear_rec709, &value),
+    );
+    try testing.expectEqualDeep(named, value);
+    try color.convert_named("srgb_texture", "lin_rec709_scene", &named);
+    try color.convert(.srgb_rec709, .linear_rec709, &value);
+    try testing.expectEqualDeep(named, value);
+    try testing.expectApproxEqAbs(@as(f32, 0.21404114), value[0][0], 0.0001);
 }

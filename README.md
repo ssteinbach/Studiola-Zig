@@ -43,6 +43,14 @@ is unloaded. The current LabApp shutdown order unloads its plugin loader
 before releasing cached plugin instances. Plugin cleanup at shutdown may
 therefore be incomplete, pending the native teardown-order fix.
 
+Optional `Activity(T)` callbacks use `maybe_` fields, such as
+`.maybe_draw = Viewer.draw` and `.maybe_update = Viewer.update`. Plugin
+activity types declare `LAB_NAME` and optionally `LAB_DOCUMENTATION`; their
+hook methods retain names such as `draw` and `update`. The low-level `abi`
+mirror uses descriptive snake_case field names and `maybe_` for nullable
+fields. Its field order, binary layout and native C symbols are preserved and
+checked against the native headers by the ABI conformance test.
+
 ### Default UI font
 
 Set `Options.maybe_preferred_font` when calling `app_wrapper.main` to choose a
@@ -104,7 +112,7 @@ pub fn main(
         studiola.Activity(Counter){
             .name = "Counter",
             .state = &counter,
-            .update = Counter.update,
+            .maybe_update = Counter.update,
         }
     ).register(init.gpa);
     defer registration.destroy();
@@ -216,6 +224,6 @@ var samples = [_][4]f32{.{ 0.5, 0, 1, 0.25 }};
 try color.convert(.srgb_rec709, .linear_rec709, &samples);
 ```
 
-Use `color.convertNamed(from, to, &samples)` for names from file or CLI input. The convenience values `color.srgb` and `color.linear` are typed. Use `color.nameOf` to recover canonical names. For repeated conversions resolve an input with `color.fromName` once and keep the returned Space. Unsupported spaces produce null on lookup and error.UnsupportedColorSpace on conversion.
+Use `color.convert_named(from, to, &samples)` for names from file or CLI input. The convenience values `color.srgb` and `color.linear` are typed. Use `color.name_of` to recover canonical names. For repeated conversions resolve an input with `color.from_name` once and keep the returned Space. Unsupported spaces produce null on lookup and error.UnsupportedColorSpace on conversion.
 
-Enumerate `color.spaceCount()` indices with `color.spaceAt(index)`. IDs are non-exhaustive. Include an else branch in switches to handle future additions. The C registry owns names and aliases. See [the smoke tests](test/orchestrator_smoke.zig) and [the library](../MeshulaLab/src/LabColor/README.md).
+Enumerate `color.space_count()` indices with `color.space_at(index)`. IDs are non-exhaustive. Include an else branch in switches to handle future additions. The C registry owns names and aliases. See [the smoke tests](test/orchestrator_smoke.zig) and [the library](../MeshulaLab/src/LabColor/README.md).

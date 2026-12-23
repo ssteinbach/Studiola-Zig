@@ -6,11 +6,14 @@ const std = @import("std");
 const Studiola = @import("studiola");
 
 const HelloPlugin = struct {
-    pub const lab_name: [:0]const u8 = "Hello Plugin";
-    pub const lab_documentation: [:0]const u8 = "An activity loaded from a plugin";
+    pub const LAB_NAME: [:0]const u8 = "Hello Plugin";
+    pub const LAB_DOCUMENTATION: [:0]const u8 = (
+        "An activity loaded from a plugin"
+    );
 
     clicks: u32 = 0,
 
+    /// Draw the plugin counter window.
     pub fn draw(
         self: *HelloPlugin,
         vi: *const Studiola.ViewInteraction,
@@ -29,8 +32,7 @@ const HelloPlugin = struct {
     }
 };
 
-comptime
-{
+comptime {
     Studiola.plugin.export_plugin(
         .{
             .name = "hello-plugin",

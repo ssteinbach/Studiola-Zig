@@ -1,10 +1,10 @@
 //! Compares the Zig ABI mirrors in `abi.zig` with the real C header
-//! (translated by translate-c): total size, alignment, field count, field
+//! (translated by translate-c): total size, alignment, field count, mapped field
 //! names in order, and every field offset.
 
 const std = @import("std");
 const abi = @import("abi");
-const c = @import("c_abi");
+const c_abi = @import("c_abi");
 
 /// Structural type equality across the Zig mirror and the translate-c view:
 /// integers by signedness and width, pointers by pointee (optional and C
@@ -92,6 +92,7 @@ fn same_type_unwrapped(
 fn check_pair(
     comptime ZigType: type,
     comptime CType: type,
+    comptime names: anytype,
 ) !void
 {
     const zig_info = @typeInfo(ZigType).@"struct";
@@ -104,10 +105,24 @@ fn check_pair(
         zig_info.field_names.len,
     );
 
+    inline for (@typeInfo(@TypeOf(names)).@"struct".field_names)
+        |native_name|
+    {
+        if (!@hasField(CType, native_name))
+        {
+            @compileError("unknown native field: " ++ native_name);
+        }
+    }
+
     inline for (c_info.field_names, zig_info.field_names)
         |c_name, zig_name|
     {
-        try std.testing.expectEqualStrings(c_name, zig_name);
+        const expected_name = if (@hasField(@TypeOf(names), c_name)) @field(
+            names,
+            c_name,
+        )
+        else c_name;
+        try std.testing.expectEqualStrings(expected_name, zig_name);
         try std.testing.expectEqual(
             @offsetOf(CType, c_name),
             @offsetOf(ZigType, zig_name),
@@ -124,58 +139,181 @@ fn check_pair(
     }
 }
 
+const Wrong = extern struct { value: u8 };
+const Right = extern struct { value: u32 };
+
 test "ABI: ViewDimensions matches StudioCore.hpp"
 {
-    try check_pair(abi.ViewDimensions, c.LabViewDimensions);
+    try check_pair(
+        abi.ViewDimensions,
+        c_abi.LabViewDimensions,
+        .{
+            .w = "width",
+            .h = "height",
+            .wx = "viewport_x",
+            .wy = "viewport_y",
+            .ww = "viewport_width",
+            .wh = "viewport_height",
+        },
+    );
 }
 
 test "ABI: ViewInteraction matches StudioCore.hpp"
 {
-    try check_pair(abi.ViewInteraction, c.LabViewInteraction);
+    try check_pair(
+        abi.ViewInteraction,
+        c_abi.LabViewInteraction,
+        .{
+            .x = "pointer_x",
+            .y = "pointer_y",
+        },
+    );
 }
 
 test "ABI: Activity matches StudioCore.hpp"
 {
-    try check_pair(abi.Activity, c.LabActivity);
+    try check_pair(
+        abi.Activity,
+        c_abi.LabActivity,
+        .{
+            .instance = "maybe_instance",
+            .Activate = "maybe_activate",
+            .Deactivate = "maybe_deactivate",
+            .Update = "maybe_update",
+            .Render = "maybe_render",
+            .PreRunUI = "maybe_pre_run_ui",
+            .RunUI = "maybe_run_ui",
+            .Menu = "maybe_menu",
+            .ToolBar = "maybe_toolbar",
+            .ViewportHoverBid = "maybe_viewport_hover_bid",
+            .ViewportHovering = "maybe_viewport_hovering",
+            .ViewportDragBid = "maybe_viewport_drag_bid",
+            .ViewportDragging = "maybe_viewport_dragging",
+            .SetImPlotContext = "maybe_set_implot_context",
+            .Documentation = "maybe_documentation",
+            .GetABIVersion = "maybe_get_abi_version",
+            .GetProvenance = "maybe_get_provenance",
+            .name = "maybe_name",
+            .uiVisible = "ui_visible",
+            .windowMode = "window_mode",
+            .windowName = "maybe_window_name",
+            .x = "window_x",
+            .y = "window_y",
+            .w = "window_width",
+            .h = "window_height",
+        },
+    );
 }
 
 test "ABI: Provider matches StudioCore.hpp"
 {
-    try check_pair(abi.Provider, c.LabProvider);
+    try check_pair(
+        abi.Provider,
+        c_abi.LabProvider,
+        .{
+            .instance = "maybe_instance",
+            .Documentation = "maybe_documentation",
+            .GetABIVersion = "maybe_get_abi_version",
+            .GetProvenance = "maybe_get_provenance",
+            .name = "maybe_name",
+        },
+    );
 }
 
 test "ABI: ActivityConfig matches StudioCore.hpp"
 {
-    try check_pair(abi.ActivityConfig, c.LabActivityConfig);
+    try check_pair(
+        abi.ActivityConfig,
+        c_abi.LabActivityConfig,
+        .{
+            .name = "maybe_name",
+            .uiInitiallyVisible = "ui_initially_visible",
+            .panelId = "maybe_panel_id",
+            .windowName = "maybe_window_name",
+        },
+    );
 }
 
 test "ABI: Studio matches StudioCore.hpp"
 {
-    try check_pair(abi.Studio, c.LabStudio);
+    try check_pair(
+        abi.Studio,
+        c_abi.LabStudio,
+        .{
+            .instance = "maybe_instance",
+            .Activate = "maybe_activate",
+            .Deactivate = "maybe_deactivate",
+            .GetActivityCount = "maybe_get_activity_count",
+            .GetActivityConfig = "maybe_get_activity_config",
+            .MustDeactivateUnrelatedActivities = (
+                "maybe_must_deactivate_unrelated_activities"
+            ),
+            .Documentation = "maybe_documentation",
+            .GetLayoutSpec = "maybe_get_layout_spec",
+            .GetABIVersion = "maybe_get_abi_version",
+            .GetProvenance = "maybe_get_provenance",
+            .name = "maybe_name",
+        },
+    );
 }
 
 test "ABI: PluginDescriptor matches StudioCore.hpp"
 {
-    try check_pair(abi.PluginDescriptor, c.LabPluginDescriptor);
+    try check_pair(
+        abi.PluginDescriptor,
+        c_abi.LabPluginDescriptor,
+        .{
+            .GetABIVersion = "maybe_get_abi_version",
+            .GetProvenance = "maybe_get_provenance",
+            .GetPluginName = "maybe_get_plugin_name",
+            .GetPluginVersion = "maybe_get_plugin_version",
+            .GetActivityCount = "maybe_get_activity_count",
+            .GetActivityName = "maybe_get_activity_name",
+            .CreateActivity = "maybe_create_activity",
+            .DestroyActivity = "maybe_destroy_activity",
+            .GetProviderCount = "maybe_get_provider_count",
+            .GetProviderName = "maybe_get_provider_name",
+            .CreateProvider = "maybe_create_provider",
+            .DestroyProvider = "maybe_destroy_provider",
+            .GetStudioCount = "maybe_get_studio_count",
+            .GetStudioName = "maybe_get_studio_name",
+            .CreateStudio = "maybe_create_studio",
+            .DestroyStudio = "maybe_destroy_studio",
+        },
+    );
 }
 
 test "ABI: App matches App.h"
 {
-    try check_pair(abi.App, c.App);
+    try check_pair(
+        abi.App,
+        c_abi.App,
+        .{
+            .Init = "maybe_init",
+            .Gui = "maybe_gui",
+            .Cleanup = "maybe_cleanup",
+            .FileDrop = "maybe_file_drop",
+            .IsRunning = "maybe_is_running",
+            .PowerSave = "maybe_power_save",
+            .SetPowerSave = "maybe_set_power_save",
+            .BeginFrame = "maybe_begin_frame",
+            .PresentFrame = "maybe_present_frame",
+        },
+    );
 }
 
 test "ABI: window mode constants match StudioCore.hpp"
 {
     try std.testing.expectEqual(
-        @as(u32, c.LAB_WINDOW_MODE_FREE),
+        @as(u32, c_abi.LAB_WINDOW_MODE_FREE),
         abi.WINDOW_MODE_FREE,
     );
     try std.testing.expectEqual(
-        @as(u32, c.LAB_WINDOW_MODE_DOCKED),
+        @as(u32, c_abi.LAB_WINDOW_MODE_DOCKED),
         abi.WINDOW_MODE_DOCKED,
     );
     try std.testing.expectEqual(
-        @as(u32, c.LAB_WINDOW_MODE_FLOATING),
+        @as(u32, c_abi.LAB_WINDOW_MODE_FLOATING),
         abi.WINDOW_MODE_FLOATING,
     );
 }
@@ -220,8 +358,13 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
     {
         if (
             comptime !same_type(
-                @TypeOf(@field(c, name)),
-                @TypeOf(@field(abi, name)),
+                @TypeOf(@field(c_abi, name)),
+                @TypeOf(
+                    @field(
+                        abi,
+                        if (std.mem.eql(u8, name, "gApp")) "g_app" else name,
+                    ),
+                ),
             )
         )
         {
@@ -229,9 +372,6 @@ test "ABI: orchestrator externs match OrchestratorC.h signatures"
         }
     }
 }
-
-const Wrong = extern struct { a: u8 };
-const Right = extern struct { a: u32 };
 
 test "ABI: same_type rejects a changed signature"
 {
@@ -274,11 +414,11 @@ test "ABI: all Zig color IDs match the LabColor header"
 {
     const info = @typeInfo(abi.ColorSpace).@"enum";
     try std.testing.expectEqual(
-        @as(usize, c.LAB_COLOR_CATALOG_SIZE),
+        @as(usize, c_abi.LAB_COLOR_CATALOG_SIZE),
         info.field_names.len,
     );
     try std.testing.expectEqual(
-        @sizeOf(c.LabColorSpace),
+        @sizeOf(c_abi.LabColorSpace),
         @sizeOf(abi.ColorSpace),
     );
     inline for (info.field_names, info.field_values)
@@ -286,7 +426,7 @@ test "ABI: all Zig color IDs match the LabColor header"
     {
         try std.testing.expectEqual(
             @as(u32, id),
-            @as(u32, @field(c, "LAB_COLOR_" ++ name)),
+            @as(u32, @field(c_abi, "LAB_COLOR_" ++ name)),
         );
     }
 }

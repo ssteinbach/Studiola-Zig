@@ -13,7 +13,7 @@ pub const srgb: Space = .srgb_rec709;
 pub const linear: Space = .linear_rec709;
 
 /// Number of currently available catalog spaces in the linked library.
-pub fn spaceCount(
+pub fn space_count(
 ) usize
 {
     return abi.lab_color_space_count();
@@ -21,7 +21,7 @@ pub fn spaceCount(
 
 /// Stable ID at a zero-based enumeration index, or null out of range.
 /// For persistent references, use the canonical name or ID, not the index.
-pub fn spaceAt(
+pub fn space_at(
     index: usize,
 ) ?Space
 {
@@ -32,7 +32,7 @@ pub fn spaceAt(
 /// Resolve a case-sensitive canonical name or supported compatibility alias
 /// or description. Null indicates empty, unknown or invalid input. Rejects
 /// embedded NUL bytes. The name need only outlive the call.
-pub fn fromName(
+pub fn from_name(
     name: [:0]const u8,
 ) ?Space
 {
@@ -46,7 +46,7 @@ pub fn fromName(
 
 /// Borrow the canonical NUL-terminated name for a supported space. Returns
 /// null for unknown or unavailable IDs. The name lives in the linked runtime.
-pub fn nameOf(
+pub fn name_of(
     space: Space,
 ) ?[:0]const u8
 {
@@ -57,7 +57,7 @@ pub fn nameOf(
 
 /// Borrow a canonical name by zero-based enumeration index. Returns null
 /// out of range. The name remains valid for the linked runtime lifetime.
-pub fn spaceName(
+pub fn space_name(
     index: usize,
 ) ?[:0]const u8
 {
@@ -92,15 +92,15 @@ pub fn convert(
 /// `convert`.
 /// Unknown names return `error.UnsupportedColorSpace` without modifying data.
 /// For repeated transforms, resolve IDs once and use `convert` directly.
-pub fn convertNamed(
+pub fn convert_named(
     from: [:0]const u8,
     to: [:0]const u8,
     samples: [][4]f32,
 ) !void
 {
     try convert(
-        fromName(from) orelse return error.UnsupportedColorSpace,
-        fromName(to) orelse return error.UnsupportedColorSpace,
+        from_name(from) orelse return error.UnsupportedColorSpace,
+        from_name(to) orelse return error.UnsupportedColorSpace,
         samples,
     );
 }
@@ -111,7 +111,7 @@ pub fn convertNamed(
 /// `error.UnsupportedProfile` for invalid profiles, unsupported platforms or
 /// failed conversion. Discard the scratch samples on error, because some
 /// RGB components may already have been converted.
-pub fn iccToSrgb(
+pub fn icc_to_srgb(
     profile: []const u8,
     samples: [][4]f32,
 ) !void

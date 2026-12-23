@@ -1,6 +1,7 @@
 //! Register and borrow app-owned typed Provider state through MeshulaLab.
 //! The C table is copied into the host, while state remains owned by the app.
 
+const std = @import("std");
 const abi = @import("abi.zig");
 
 /// Create a typed provider interface for state `T` with a unique, nonempty
@@ -24,7 +25,7 @@ pub fn Provider(
 {
     if (
         name.len == 0
-        or @import("std").mem.indexOfScalar(u8, name, 0) != null
+        or std.mem.indexOfScalar(u8, name, 0) != null
     )
     {
         @compileError("Invalid provider name");
@@ -38,7 +39,7 @@ pub fn Provider(
             state: *T,
         ) abi.Provider
         {
-            return .{ .name = name.ptr, .instance = state };
+            return .{ .maybe_name = name.ptr, .maybe_instance = state };
         }
 
         /// Register the borrowed state with an existing orchestrator. The
@@ -72,7 +73,9 @@ pub fn Provider(
                 abi.lab_orchestrator_find_provider(orch, name.ptr)
                 orelse return null
             );
-            return @ptrCast(@alignCast(table.instance orelse return null));
+            return @ptrCast(
+                @alignCast(table.maybe_instance orelse return null),
+            );
         }
     };
 }
