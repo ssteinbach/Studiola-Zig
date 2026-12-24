@@ -37,7 +37,7 @@ const abi = @import("abi.zig");
 pub const ViewInteraction = abi.ViewInteraction;
 
 /// Value of `GetABIVersion` for activities (MeshulaLab's
-/// `labraven_activity_abi_version`).
+/// `LABRAVEN_ACTIVITY_ABI_VERSION`).
 pub const ACTIVITY_ABI_VERSION: c_int = 1;
 
 /// Construct a typed activity description for app-owned state `T`. Fill in

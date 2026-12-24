@@ -70,7 +70,7 @@ fn track_destroyed(
     }
 }
 
-/// MeshulaLab's `labraven_abi_version` (the plugin loader rejects others).
+/// MeshulaLab's `LABRAVEN_ABI_VERSION` (the plugin loader rejects others).
 pub const FRAMEWORK_ABI_VERSION: c_int = 1;
 
 /// Hooks that are forwarded when a type declares them.
