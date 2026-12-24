@@ -31,7 +31,7 @@ const font = @import("font.zig");
 
 const zgui = zlgl.zgui;
 const zplot = zlgl.zplot;
-const native = zlgl.c;
+const native = zlgl.native;
 
 /// An optional default font preference for a windowed app.
 pub const FontPreference = font.Preference;
@@ -179,10 +179,10 @@ fn RunnerFor(
                     .title = opts.title.ptr,
                     .width = opts.size[0],
                     .height = opts.size[1],
-                    .init = on_init,
+                    .maybe_init = on_init,
                     .draw = on_draw,
-                    .cleanup = on_cleanup,
-                    .quit_requested = quit_requested,
+                    .maybe_cleanup = on_cleanup,
+                    .maybe_quit_requested = quit_requested,
                 },
             );
 
@@ -199,7 +199,7 @@ fn RunnerFor(
         ) void
         {
             // Docking is required by the studio layouts and the dockspace.
-            zgui.io.setConfigFlags(
+            zgui.Io.set_config_flags(
                 .{ .dock_enable = true, .nav_enable_keyboard = true },
             );
 
@@ -282,7 +282,7 @@ fn RunnerFor(
         {
             frames += 1;
 
-            zgui.newFrame();
+            zgui.new_frame();
             if (abi.g_app().maybe_gui)
                 |gui|
             {
@@ -290,7 +290,7 @@ fn RunnerFor(
             }
             zgui.render();
             native.ImGui_ImplLabGL_RenderDrawData(
-                @ptrCast(zgui.getDrawData()),
+                @ptrCast(zgui.get_draw_data()),
             );
         }
 

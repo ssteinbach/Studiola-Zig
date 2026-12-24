@@ -55,7 +55,7 @@ fn track_created(
 {
     if (live_activities == 0)
     {
-        zgui.initNoContext(std.heap.c_allocator);
+        zgui.init_no_context(std.heap.c_allocator);
     }
     live_activities += 1;
 }
@@ -66,7 +66,7 @@ fn track_destroyed(
     live_activities -= 1;
     if (live_activities == 0)
     {
-        zgui.deinitNoContext();
+        zgui.deinit_no_context();
     }
 }
 

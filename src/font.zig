@@ -29,8 +29,11 @@ pub const Loaded = struct {
         self: Loaded,
     ) gui.Font
     {
-        const selected_font = gui.io.addFontFromMemory(self.bytes, self.size);
-        gui.io.setDefaultFont(selected_font);
+        const selected_font = gui.Io.add_font_from_memory(
+            self.bytes,
+            self.size,
+        );
+        gui.Io.set_default_font(selected_font);
         return selected_font;
     }
 
@@ -215,9 +218,9 @@ test "Font: installed PixelCode becomes the ImGui default"
     try testing.expectEqual(@as(f32, 18), loaded.size);
     gui.init(testing.allocator);
     defer gui.deinit();
-    gui.io.setIniFilename(null);
-    gui.io.setDisplaySize(640, 480);
-    gui.io.setDeltaTime(1.0 / 60.0);
+    gui.Io.set_ini_filename(null);
+    gui.Io.set_display_size(640, 480);
+    gui.Io.set_delta_time(1.0 / 60.0);
     const selected_font = loaded.install();
     var width: c_int = 0;
     var height: c_int = 0;
@@ -228,8 +231,8 @@ test "Font: installed PixelCode becomes the ImGui default"
             and height > 0
         ),
     );
-    gui.newFrame();
-    try testing.expectEqual(selected_font, gui.getFont());
-    try testing.expectEqual(@as(f32, 18), gui.getFontSize());
-    gui.endFrame();
+    gui.new_frame();
+    try testing.expectEqual(selected_font, gui.get_font());
+    try testing.expectEqual(@as(f32, 18), gui.get_font_size());
+    gui.end_frame();
 }
