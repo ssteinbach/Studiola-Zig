@@ -3,65 +3,8 @@
 //! A plugin is a shared library that exports `LabGetPluginDescriptor`. This
 //! module generates that descriptor at comptime from plain Zig structs.
 //!
-//! ## Quick Start
-//!
-//! ```zig
-//! //! A viewer plugin that counts its UI frames.
-//!
-//! const Studiola = @import("studiola");
-//!
-//! const Viewer = struct {
-//!     pub const LAB_NAME: [:0]const u8 = "Viewer";
-//!
-//!     frames: u64 = 0,
-//!
-//!     /// Count and display calls to the UI callback.
-//!     pub fn draw(
-//!         self: *Viewer,
-//!         _: *const Studiola.ViewInteraction,
-//!     ) void
-//!     {
-//!         self.frames += 1;
-//!         if (Studiola.zgui.begin("Viewer", .{}))
-//!         {
-//!             Studiola.zgui.text("Frames: {d}", .{self.frames});
-//!         }
-//!         Studiola.zgui.end();
-//!     }
-//! };
-//!
-//! comptime {
-//!     Studiola.plugin.export_plugin(
-//!         .{
-//!             .name = "viewer-plugin",
-//!             .version = "0.1.0",
-//!             .activities = .{Viewer},
-//!         },
-//!     );
-//! }
-//! ```
-//!
-//! ## Activity Contract
-//!
-//! Each activity type declares `LAB_NAME` and any subset of:
-//!
-//! - **Hooks** (matching `Activity(T)` signatures): `draw`, `update`,
-//!   `activate`, `deactivate`, `menu`, `toolbar`, `render`, `hover_bid`,
-//!   `hovering`, `drag_bid`, `dragging`
-//! - **Metadata**: optional `LAB_DOCUMENTATION: [:0]const u8`
-//! - **Lifecycle**: optional `init(allocator) !T` (defaults to `.{}`) and
-//!   `deinit(*T, allocator)`
-//!
-//! ## Lifetime & Unloading
-//!
-//! - Each `CreateActivity` call allocates one state instance; the current host
-//!   caches created activities by name across activation/deactivation.
-//! - `DestroyActivity` invokes `deinit` (as does a later creation failure after
-//!   successful `init`).
-//! - **Unloading rule:** Hosts must release created instances before unloading
-//!   the plugin library.
-//! - The shim in `src/shim/zig_activity.cpp` supplies the native C++ `Activity`
-//!   instance expected by `LabApp`.
+//! See `export_plugin` for a complete example and `Plugin` for the
+//! Activity contract and library lifetime.
 
 const std = @import("std");
 const abi = @import("abi.zig");
@@ -218,15 +161,32 @@ fn destroy_one(
     track_destroyed();
 }
 
-/// Generate a static activity-plugin descriptor from a comptime specification
-/// containing `.name`, `.version` and `.activities`, a tuple of activity
-/// types.
-/// Types declare a unique `LAB_NAME`, optional `LAB_DOCUMENTATION` and the
-/// hooks supported by `Activity(T)`. Each create allocates state using the C
-/// allocator and optional `init`, and each destroy calls optional `deinit`.
-/// The current helper advertises no provider or studio factories. Create and
-/// destroy activities on the UI thread. Keep the plugin library loaded while
-/// any callbacks or created instances are in use.
+/// Build a static descriptor from a comptime specification with `.name`,
+/// `.version` and `.activities`, a tuple of Activity types. Each type needs
+/// a unique `LAB_NAME`. Use `export_plugin` to publish the descriptor.
+///
+/// ## Activity Contract
+///
+/// Each activity type declares `LAB_NAME` and any subset of:
+///
+/// - **Hooks** (matching `Activity(T)` signatures): `draw`, `update`,
+///   `activate`, `deactivate`, `menu`, `toolbar`, `render`, `hover_bid`,
+///   `hovering`, `drag_bid`, `dragging`
+/// - **Metadata**: optional `LAB_DOCUMENTATION: [:0]const u8`
+/// - **Lifecycle**: optional `init(allocator) !T` (defaults to `.{}`) and
+///   `deinit(*T, allocator)`
+///
+/// ## Lifetime & Unloading
+///
+/// - Each `CreateActivity` call allocates one state instance. The host
+///   caches it by name across activation and deactivation.
+/// - `DestroyActivity` calls `deinit` if supplied. A creation failure
+///   after successful initialization also calls `deinit`.
+/// - Release instances before unloading the plugin library.
+/// - The C++ shim supplies the native Activity expected by LabApp.
+///
+/// Create and destroy instances on the UI thread. The helper uses the C
+/// allocator and supplies Activity factories only.
 pub fn Plugin(
     comptime spec: anytype,
 ) type
@@ -419,6 +379,47 @@ pub fn Plugin(
 /// described by `spec` (`.name`, `.version`, `.activities`). Call once from a
 /// `comptime` block in the shared library root. Build against the same
 /// MeshulaLab and zlgl runtime ABI as the host. Use the host's ImGui context.
+///
+/// See `Plugin` for supported callbacks and ownership rules.
+///
+/// ## Example
+///
+/// ```zig
+/// //! A viewer plugin that counts its UI frames.
+///
+/// const Studiola = @import("studiola");
+///
+/// const Viewer = struct {
+///     pub const LAB_NAME: [:0]const u8 = "Viewer";
+///
+///     frames: u64 = 0,
+///
+///     /// Count and display calls to the UI callback.
+///     pub fn draw(
+///         self: *Viewer,
+///         _: *const Studiola.ViewInteraction,
+///     ) void
+///     {
+///         self.frames += 1;
+///         if (Studiola.zgui.begin("Viewer", .{}))
+///         {
+///             Studiola.zgui.text("Frames: {d}", .{self.frames});
+///         }
+///         Studiola.zgui.end();
+///     }
+/// };
+///
+/// comptime {
+///     Studiola.plugin.export_plugin(
+///         .{
+///             .name = "viewer-plugin",
+///             .version = "0.1.0",
+///             .activities = .{Viewer},
+///         },
+///     );
+/// }
+/// ```
+///
 pub fn export_plugin(
     comptime spec: anytype,
 ) void

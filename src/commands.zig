@@ -1,5 +1,8 @@
 //! C ABI wrapper for MeshulaLab's process-wide LabCmd2 command registry.
 //!
+//! See `register_domain` for registration and ownership, `Handler` for
+//! callback rules and `execute_json` for calling a command.
+//!
 //! ## Contract
 //!
 //! - Register host-implemented command domains before starting transports.

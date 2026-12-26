@@ -1,33 +1,6 @@
-//! `app_wrapper.main()`: boots Studiola (window, ImGui, MeshulaLab's `LabApp`
-//! with its orchestrator, plugins, and CSP engine) around downstream
-//! activities.
-//!
-//! ## Quick Start
-//!
-//! ```zig
-//! pub fn main(init: std.process.Init) !u8 {
-//!     var viewer: Viewer = .{};
-//!     return Studiola.app_wrapper.main(
-//!         init,
-//!         Studiola.Activity(Viewer){
-//!             .name = "Viewer",
-//!             .state = &viewer,
-//!             .maybe_draw = Viewer.draw,
-//!         },
-//!         .{ .title = "Log Viewer" },
-//!     );
-//! }
-//! ```
-//!
-//! ## Runtime Model
-//!
-//! - **Window & render loop**: Managed by `zlgl`'s `app.run`. Each frame
-//!   starts an ImGui frame, runs `LabApp`'s `Gui` (main menu, dockspace,
-//!   activity UIs, viewport dispatch), then renders.
-//! - **Registration**: Activities are registered through the C++ shim (see
-//!   `activity.zig`) and activated by name.
-//! - **Process singleton**: `LabApp` and `zlgl`'s loop are singletons with
-//!   contextless callbacks, so the running app lives in per-type static state.
+//! Run a windowed Studiola with MeshulaLab and ImGui.
+//! See `main` for a complete app and the frame lifecycle. Use `Options`
+//! to configure the window, shared services and startup hooks.
 
 const std = @import("std");
 const zlgl = @import("zlgl");
@@ -89,14 +62,59 @@ const Registered = struct {
     ) void,
 };
 
-/// Run the host window until it closes, the app requests Quit, or the
-/// optional
-/// frame limit is reached. Call on the main/UI thread, at most once per
-/// process. `activities` is one typed `Activity(T)` or a tuple of activities.
-/// This blocks until the host has destroyed its orchestrator and
-/// registrations.
-/// The caller retains ownership of all Activity and Provider state. Returns
-/// 0 on normal exit and `EXIT_FAILURE` when startup fails or run is repeated.
+/// Run a windowed app on the UI thread, once per process. Pass one
+/// Activity or a tuple of Activities. The call blocks until the window
+/// closes, the app requests Quit or the optional frame limit is reached.
+///
+/// The wrapper registers Providers and Activities, requests activation
+/// by name and runs the frame loop. Each frame starts ImGui, runs
+/// LabApp's menus, dockspace, Activity UIs and viewport dispatch, then
+/// renders. The host destroys its orchestrator and registrations before
+/// returning. Keep caller-owned state alive at stable addresses until then.
+///
+/// Returns 0 on normal exit and `EXIT_FAILURE` on startup failure or a
+/// repeated call.
+///
+/// ## Example
+///
+/// ```zig
+/// //! A windowed app with a single viewer.
+///
+/// const std = @import("std");
+/// const studiola = @import("studiola");
+///
+/// const Viewer = struct {
+///     /// Draw the viewer window.
+///     pub fn draw(
+///         _: *Viewer,
+///         _: *const studiola.ViewInteraction,
+///     ) void
+///     {
+///         if (studiola.zgui.begin("Viewer", .{}))
+///         {
+///             studiola.zgui.text("Ready", .{});
+///         }
+///         studiola.zgui.end();
+///     }
+/// };
+///
+/// /// Start the viewer and return the host exit status.
+/// pub fn main(
+///     init: std.process.Init,
+/// ) u8
+/// {
+///     var viewer: Viewer = .{};
+///     return studiola.app_wrapper.main(
+///         init,
+///         studiola.Activity(Viewer){
+///             .name = "Viewer",
+///             .state = &viewer,
+///             .maybe_draw = Viewer.draw,
+///         },
+///         .{ .title = "Viewer" },
+///     );
+/// }
+/// ```
 pub fn main(
     init: std.process.Init,
     activities: anytype,

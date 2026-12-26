@@ -1,5 +1,8 @@
 //! Typed wrapper for MeshulaLab's LabColor C API.
 //!
+//! See `convert` for sample layout and conversion rules, `convert_named`
+//! for named spaces and `icc_to_srgb` for device profiles.
+//!
 //! ## Overview
 //!
 //! - Uses `nanocolor` for named color-space conversion and the platform ICC
