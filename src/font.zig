@@ -1,4 +1,12 @@
 //! Resolve an optional user font before starting the ImGui host.
+//!
+//! ## Resolution & Overrides
+//!
+//! - `Preference` accepts a path (absolute or relative to the working
+//!   directory; on macOS, basenames are also searched in `~/Library/Fonts`).
+//! - `STUDIOLA_FONT_PATH` overrides the preferred font path (an empty value
+//!   disables loading and keeps ImGui's default font).
+//! - `STUDIOLA_FONT_SIZE` overrides the logical pixel size.
 
 const std = @import("std");
 const builtin = @import("builtin");

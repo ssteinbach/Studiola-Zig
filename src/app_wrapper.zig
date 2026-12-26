@@ -1,28 +1,33 @@
-//! `app_wrapper.main()`: boots Studiola (window, ImGui, MeshulaLab's LabApp
-//! with its orchestrator, plugins and CSP engine) around downstream
+//! `app_wrapper.main()`: boots Studiola (window, ImGui, MeshulaLab's `LabApp`
+//! with its orchestrator, plugins, and CSP engine) around downstream
 //! activities.
 //!
-//!     pub fn main(init: std.process.Init) !u8 {
-//!         var viewer: Viewer = .{};
-//!         return Studiola.app_wrapper.main(
-//!             init,
-//!             Studiola.Activity(Viewer){
-//!                 .name = "Viewer",
-//!                 .state = &viewer,
-//!                 .maybe_draw = Viewer.draw,
-//!             },
-//!             .{ .title = "Log Viewer" },
-//!         );
-//!     }
+//! ## Quick Start
 //!
-//! The window and GL/Metal loop are zlgl's `app.run`. Each frame the host
-//! starts an ImGui frame, calls the LabApp's `Gui` (main menu, dockspace,
-//! activity UIs, viewport dispatch), then renders. Activities are registered
-//! through the C++ shim (see activity.zig) and activated by name.
+//! ```zig
+//! pub fn main(init: std.process.Init) !u8 {
+//!     var viewer: Viewer = .{};
+//!     return Studiola.app_wrapper.main(
+//!         init,
+//!         Studiola.Activity(Viewer){
+//!             .name = "Viewer",
+//!             .state = &viewer,
+//!             .maybe_draw = Viewer.draw,
+//!         },
+//!         .{ .title = "Log Viewer" },
+//!     );
+//! }
+//! ```
 //!
-//! There is one app per process: the LabApp and zlgl's loop are singletons,
-//! and zlgl's callbacks carry no context, so the running app lives in
-//! per-type static state.
+//! ## Runtime Model
+//!
+//! - **Window & render loop**: Managed by `zlgl`'s `app.run`. Each frame
+//!   starts an ImGui frame, runs `LabApp`'s `Gui` (main menu, dockspace,
+//!   activity UIs, viewport dispatch), then renders.
+//! - **Registration**: Activities are registered through the C++ shim (see
+//!   `activity.zig`) and activated by name.
+//! - **Process singleton**: `LabApp` and `zlgl`'s loop are singletons with
+//!   contextless callbacks, so the running app lives in per-type static state.
 
 const std = @import("std");
 const zlgl = @import("zlgl");

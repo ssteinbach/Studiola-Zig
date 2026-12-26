@@ -1,8 +1,11 @@
 //! C ABI wrapper for MeshulaLab's process-wide LabCmd2 command registry.
-//! Register host-implemented command domains before starting transports.
-//! Every command receives one array of ordered string arguments (`argv`)
-//! through the shared registry and replies synchronously with a JSON object.
-//! Requests execute inline on the caller's thread.
+//!
+//! ## Contract
+//!
+//! - Register host-implemented command domains before starting transports.
+//! - Every command receives one array of ordered string arguments (`argv`)
+//!   through the shared registry and replies synchronously with a JSON object.
+//! - Requests execute inline on the caller's thread.
 
 const std = @import("std");
 
@@ -42,8 +45,14 @@ pub const Spec = extern struct {
     maybe_context: ?*anyopaque = null,
 };
 
-/// Raw registration API. Returns 0 on success, 1 for invalid specifications,
-/// 2 for a domain or tool name collision, and 3 for registration failure.
+/// Raw registration API.
+///
+/// | Code | Meaning |
+/// | :--- | :--- |
+/// | `0` | Success |
+/// | `1` | Invalid specifications |
+/// | `2` | Domain or tool name collision |
+/// | `3` | Registration failure |
 pub extern fn lab_command_register_domain(
     [*:0]const u8,
     [*:0]const u8,

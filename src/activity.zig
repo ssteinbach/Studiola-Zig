@@ -1,34 +1,67 @@
-//! `Activity(T)`: the typed way to hand a Zig struct to MeshulaLab's
-//! orchestrator.
+//! An Activity is a plugin that adds a tool or view to a Studiola.
+//! For example, a Studiola can pair a viewer that displays a scene
+//! with an inspector that edits the selected object. Both Activities
+//! can access the same scene through a shared Provider.
 //!
-//! The user fills in plain Zig function pointers (no `callconv(.c)`):
+//! ## How an Activity fits into the app
 //!
-//!     const act = Activity(Viewer){
-//!         .name = "Viewer",
-//!         .state = &viewer,
-//!         .maybe_draw = Viewer.draw,
-//!     };
-//!     const reg = try act.register(allocator);
-//!     if (!reg.register_with(orch)) {
-//!         reg.destroy();
-//!         return error.RegistrationFailed;
-//!     }
-//!     ... service and destroy the orchestrator ...
-//!     reg.destroy(); // only after the orchestrator is gone
+//! Give the Activity a name and a pointer to its state. Choose the
+//! callbacks it needs. A viewer might update its camera, render the
+//! scene in the viewport and draw controls in an ImGui window. Each
+//! callback receives the same state pointer.
 //!
-//! The `LabActivity` callbacks receive `instance`, which points at a heap
-//! `Registration` that holds the typed state pointer and the Zig function
-//! pointers, and the C thunks dispatch through it.
+//! Registration makes an Activity available by name. Each frame, the host
+//! asks MeshulaLab's orchestrator to apply activation requests and update
+//! active Activities. The host dispatches UI callbacks separately. A
+//! deactivated Activity keeps its state for the next activation.
 //!
-//! Registration goes through a small C++ shim, not
-//! `lab_orchestrator_register_activity`. The orchestrator treats a non-null
-//! `LabActivity.instance` as a C++ `Activity` subclass (it writes into it and
-//! calls its virtuals), so a Zig context cannot be `instance`. The shim makes
-//! its own `Activity` subclass the instance and forwards each callback to the
-//! Zig table with the Zig context. It copies the table, so only the
-//! Registration (context) and `state` must outlive the orchestrator: destroy
-//! the Registration after the orchestrator is destroyed. `state` stays owned
-//! by the caller. In an app, `app_wrapper.main` handles this sequence.
+//! ## Register a viewer
+//!
+//! Use `Activity` with your state type and ordinary Zig callbacks. For
+//! a simple windowed app, pass the resulting value to `app_wrapper.main`.
+//! The wrapper handles registration, activation and cleanup.
+//!
+//! If you manage the orchestrator yourself, register the viewer and
+//! request activation by name. This example assumes an existing
+//! `allocator`, `orch` and `viewer`.
+//!
+//! ```zig
+//! const studiola = @import("studiola");
+//! const act = studiola.Activity(Viewer){
+//!     .name = "Viewer",
+//!     .state = &viewer,
+//!     .maybe_draw = Viewer.draw,
+//! };
+//! const reg = try act.register(allocator);
+//! if (!reg.register_with(orch)) {
+//!     reg.destroy();
+//!     return error.RegistrationFailed;
+//! }
+//! studiola.abi.lab_orchestrator_activate_activity(orch, reg.owned_name.ptr);
+//! // Each frame, call lab_orchestrator_service, then run the UI pass
+//! // inside an ImGui frame with lab_orchestrator_run_activity_uis.
+//! // Destroy the orchestrator before freeing the registration.
+//! reg.destroy();
+//! ```
+//!
+//! ## How Registration Works
+//!
+//! - The `LabActivity` callbacks receive `instance`, which points at a heap
+//!   `Registration` holding the typed `state` pointer and Zig function pointers.
+//! - Registration goes through a small C++ shim rather than
+//!   `lab_orchestrator_register_activity` directly, because the orchestrator
+//!   treats a non-null `LabActivity.instance` as a C++ `Activity` subclass.
+//! - The shim creates a C++ `Activity` subclass as the instance and forwards
+//!   each callback to the Zig table with the Zig context.
+//!
+//! ## Lifetime & Ownership
+//!
+//! - The shim copies the callback table. Keep the `Registration` and the
+//!   caller's `state` at stable addresses until the orchestrator is gone.
+//!   Keep the allocator alive until you destroy the registration.
+//! - Destroy `Registration` **after** the orchestrator is destroyed; `state`
+//!   remains owned by the caller.
+//! - In a windowed app, `app_wrapper.main` handles this sequence automatically.
 
 const std = @import("std");
 const abi = @import("abi.zig");

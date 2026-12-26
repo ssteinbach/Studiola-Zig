@@ -1,12 +1,36 @@
-//! Zig application and plugin API for the MeshulaLab Studio-Activity-Provider
-//! framework. Build a typed `Activity` around app-owned state, register shared
-//! services with `Provider`, and enter the window loop with `app_wrapper.main`.
-//! Dynamic activity plugins use `plugin.export_plugin`.
+//! A Studiola composes plugins into an application. Use this Zig API to
+//! build a Studiola (an app that composes plugins together) or write plugins 
+//! for an existing one.  This framework is built on top of the MeshulaLab
+//! system.
 //!
-//! `abi` exposes the low-level C interface for advanced hosts. `color` wraps
-//! the nanocolor-backed LabColor C API. `commands` exposes the process-wide
-//! LabCmd2 registry. ImGui and ImPlot are available via `zgui` and `zplot`.
-//! Keep Activity and Provider state alive until host teardown.
+//! ## Activity and Provider Plugins
+//!
+//! - An `Activity` implements a tool or view. A viewer can draw a scene, 
+//!   respond to input and add menu commands.
+//! - A `Provider` shares a named service. A viewer and a palette editor can 
+//!   use the same Provider to access a color palette.
+//!
+//! ## Start a simple app
+//!
+//! Call `app_wrapper.main` with `std.process.Init`, one Activity or a
+//! tuple of Activities, and window options. Register Providers with the
+//! host by passing their descriptors in the `providers` field of
+//! `app_wrapper.Options`.
+//!
+//! The wrapper creates the window, initializes MeshulaLab and ImGui,
+//! registers your plugins, requests Activity activation and runs the
+//! frame loop.
+//!
+//! Keep app-owned Activity and Provider state at stable addresses until
+//! the host shuts down or `app_wrapper.main` returns.
+//!
+//! ## Other APIs
+//!
+//! - `plugin.export_plugin` exports Activities from a shared library.
+//! - `abi` exposes the low-level C interface for custom hosts.
+//! - `color` wraps the nanocolor-backed LabColor C API.
+//! - `commands` accesses the process-wide LabCmd2 registry.
+//! - `zgui` and `zplot` use the host's Dear ImGui and ImPlot contexts.
 
 const std = @import("std");
 const provider = @import("provider.zig");

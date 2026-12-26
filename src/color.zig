@@ -1,7 +1,12 @@
-//! Typed wrapper for MeshulaLab's LabColor C API. LabColor uses nanocolor for
-//! named color-space conversion and the platform ICC engine for device
-//! profiles on Apple systems. Samples are straight RGBA float tuples.
-//! These functions can be used without creating a Studio or provider.
+//! Typed wrapper for MeshulaLab's LabColor C API.
+//!
+//! ## Overview
+//!
+//! - Uses `nanocolor` for named color-space conversion and the platform ICC
+//!   engine for device profiles on Apple systems.
+//! - Samples are straight RGBA float tuples.
+//! - All functions can be called standalone without creating a Studio or
+//!   provider.
 
 const std = @import("std");
 const abi = @import("abi.zig");

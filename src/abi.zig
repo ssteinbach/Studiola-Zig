@@ -1,12 +1,15 @@
 //! Zig mirrors of MeshulaLab's C ABI (`Core/StudioCore.hpp`) and the
 //! orchestrator C API (`Core/OrchestratorC.h`).
 //!
-//! Every struct is an `extern struct`, so its layout is the C layout. The
-//! conformance test in `test/abi_conformance.zig` compares sizes, alignments,
-//! mapped field names, offsets and field/parameter types with the real
-//! headers through translate-c. Callbacks are checked by return and parameter
-//! types. Calling convention is not compared; the mirrors spell out
-//! `callconv(.c)` themselves.
+//! ## Conformance
+//!
+//! - Every struct is an `extern struct` matching the C layout.
+//! - `test/abi_conformance.zig` compares sizes, alignments, mapped field
+//!   names, offsets, and field/parameter types against the native headers via
+//!   `translate-c`.
+//! - Callback return and parameter types are checked; calling conventions are
+//!   not compared automatically, so mirrors spell out `callconv(.c)`
+//!   explicitly.
 
 const std = @import("std");
 
