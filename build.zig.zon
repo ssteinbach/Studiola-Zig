@@ -11,6 +11,8 @@
         "build.zig",
         "build.zig.zon",
         "src",
+        "bindings",
+        "examples",
         "test",
     },
 }

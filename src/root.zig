@@ -1,13 +1,13 @@
 //! A Studiola composes plugins into an application. Use this Zig API to
-//! build a Studiola (an app that composes plugins together) or write plugins 
+//! build a Studiola (an app that composes plugins together) or write plugins
 //! for an existing one.  This framework is built on top of the MeshulaLab
 //! system.
 //!
 //! ## Activity and Provider Plugins
 //!
-//! - An `Activity` implements a tool or view. A viewer can draw a scene, 
+//! - An `Activity` implements a tool or view. A viewer can draw a scene,
 //!   respond to input and add menu commands.
-//! - A `Provider` shares a named service. A viewer and a palette editor can 
+//! - A `Provider` shares a named service. A viewer and a palette editor can
 //!   use the same Provider to access a color palette.
 //!
 //! ## Start a simple app
@@ -35,7 +35,12 @@
 const std = @import("std");
 const provider = @import("provider.zig");
 const activity = @import("activity.zig");
-const zlgl = @import("zlgl");
+/// LabGL graphics bindings shared with the native host.
+pub const zlgl = @import("zlgl");
+/// Native orchestrator and callback tables for manually driven hosts.
+pub const MeshulaLab = @import("MeshulaLab");
+/// Query color spaces and convert samples through LabCmd2 or LabColor.
+pub const color_provider = @import("color_provider.zig");
 const build_options = @import("build_options");
 
 /// The git revision studiola-zig was built from.

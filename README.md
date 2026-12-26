@@ -6,6 +6,13 @@ bindings for LabColor, LabCmd2, ImGui and ImPlot.
 
 ## Zig API documentation
 
+Import `studiola` for the application framework. Use `studiola.zlgl` for
+LabGL, `studiola.color_provider` for color examples and `studiola.MeshulaLab`
+for native callback tables. Keep callbacks and their state alive through host
+destruction. Standalone hosts can import the `MeshulaLab` module directly
+from the Studiola-Zig dependency. Run `zig build docs-MeshulaLab` for its
+reference in `zig-out/docs/MeshulaLab/`.
+
 Run `zig build docs` (or `zig build docs-studiola`) to generate the Studiola
 module documentation in `zig-out/docs/studiola/`. Serve it locally with
 `python3 -m http.server 8000 --directory zig-out/docs` and open
@@ -213,6 +220,10 @@ in `commands`. The caller releases all returned C strings with the provided
 runtime string free function.
 
 ## LabColor
+
+The [headless ColorProvider demo](examples/color_demo.zig) calls the LabCmd2
+C API to list color spaces, convert RGB samples and query illuminants and
+colormaps. Its build instructions use the `meshcolor` and `labcmd2_c` libraries.
 
 LabColor is MeshulaLab's wrapper around nanocolor. The `color` module exposes
 its stable color-space IDs and C conversion API to Zig. Use typed IDs for

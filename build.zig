@@ -100,7 +100,7 @@ pub fn module_with_tests_and_artifact(
     const mod_unit_tests = unit_tests: {
         const mod_unit_tests = b.addTest(
             .{
-                .name = "test-" ++ name,
+                .name = name,
                 .root_module = mod,
                 .filters = &.{
                     opts.options.maybe_test_filter orelse &.{},
@@ -462,6 +462,34 @@ pub fn build(
     options.test_step.dependOn(&shim.step);
     options.all_check_step.dependOn(&shim.step);
 
+    const meshula_lab_c_lib = b.addTranslateC(
+        .{
+            .optimize = options.optimize,
+            .target = options.target,
+            .root_source_file = b.path("bindings/c_includes.h"),
+            .link_libc = true,
+        },
+    );
+
+    meshula_lab_c_lib.addIncludePath(meshulalab.path("src"));
+    meshula_lab_c_lib.addIncludePath(meshulalab.path("src/Core"));
+
+    const native = module_with_tests_and_artifact(
+        b,
+        "MeshulaLab",
+        .{
+            .options = options,
+            .fpath = "bindings/meshula_lab_wrapper.zig",
+            .deps = &.{
+                .{
+                    .name = "meshula_lab_c_includes",
+                    .module = meshula_lab_c_lib.createModule(),
+                },
+            },
+        },
+    );
+    meshula_build.link_core(native, meshulalab);
+
     const studiola = module_with_tests_and_artifact(
         b,
         "studiola",
@@ -470,6 +498,7 @@ pub fn build(
             .fpath = "src/root.zig",
             .deps = &.{
                 .{ .name = "build_options", .module = build_options_mod },
+                .{ .name = "MeshulaLab", .module = native },
                 .{ .name = "zlgl", .module = meshulalab.module("zlgl") },
             },
         },
