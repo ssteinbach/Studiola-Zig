@@ -209,8 +209,8 @@ pub fn abi_conformance_test(
 }
 
 /// Runs a Zig `Activity(T)` through a live MeshulaLab orchestrator (create,
-/// register via the shim, activate, service, UI pass). Needs LabRavenCore and
-/// the shim linked, so it is its own step, part of `test`.
+/// register via the shim, activate, service, UI pass). This separate step
+/// in `test` links MeshulaLabCore and the shim.
 pub fn orchestrator_smoke_test(
     b: *std.Build,
     options: Options,
