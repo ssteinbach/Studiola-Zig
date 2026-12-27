@@ -5,8 +5,8 @@
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
         .MeshulaLab = .{
-            .url = "git+https://codeberg.org/Meshula/MeshulaLab.git#052fb9dffb5685e109dbd055a54f8c80809902ee",
-            .hash = "MeshulaLab-1.0.0-waZJvXLlEABZTq7KjzcK7ig_LAeKlastJeBq21iTfkLL",
+            .url = "git+https://codeberg.org/meshula/MeshulaLab.git#a2e40640d35761602768404ce96153bc7c6a39d8",
+            .hash = "MeshulaLab-1.0.0-waZJve5HEQBpOao639IXrVg4TZJ8mwOluwPSJgZSrlp6",
         },
     },
     .paths = .{
