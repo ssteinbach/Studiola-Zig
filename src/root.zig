@@ -39,6 +39,8 @@ const activity = @import("activity.zig");
 pub const zlgl = @import("zlgl");
 /// Native orchestrator and callback tables for manually driven hosts.
 pub const MeshulaLab = @import("MeshulaLab");
+/// Shared theme, font and activity preferences.
+pub const preferences = @import("preferences.zig");
 /// Query color spaces and convert samples through LabCmd2 or LabColor.
 pub const color_provider = @import("color_provider.zig");
 const build_options = @import("build_options");
@@ -74,6 +76,7 @@ test "root: import framework modules"
     _ = @import("activity.zig");
     _ = @import("app_wrapper.zig");
     _ = @import("plugin.zig");
+    _ = preferences;
 }
 
 test "root: build hash is recorded"

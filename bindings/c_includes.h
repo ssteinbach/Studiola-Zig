@@ -4,3 +4,4 @@
 
 #include "StudioCore.hpp"
 #include "OrchestratorC.h"
+#include "PreferencesC.h"

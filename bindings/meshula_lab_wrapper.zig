@@ -68,6 +68,9 @@
 
 const meshula_lab_c_includes = @import("meshula_lab_c_includes");
 
+/// Native preference declarations from PreferencesC.h.
+pub const preferences = meshula_lab_c_includes;
+
 // Documented Zig mirrors of the C ABI structs. They keep the native field
 // names and layout; the compile-time checks below keep them aligned with the
 // translate-c declarations from `StudioCore.hpp`.

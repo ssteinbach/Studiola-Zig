@@ -6,6 +6,7 @@ const std = @import("std");
 const zlgl = @import("zlgl");
 const abi = @import("abi.zig");
 const font = @import("font.zig");
+const preferences = @import("preferences.zig");
 
 const zgui = zlgl.zgui;
 const zplot = zlgl.zplot;
@@ -134,11 +135,24 @@ pub fn main(
     const tuple = if (comptime is_tuple(@TypeOf(activities))) activities
     else .{activities};
     const Runner = RunnerFor(@TypeOf(tuple));
+    const prefs = preferences.host();
+    defer preferences.shutdown();
+    var saved = std.mem.zeroes(preferences.Values);
+    saved.struct_size = @sizeOf(preferences.Values);
+    _ = preferences.read(prefs, &saved);
+    const preferred = (
+        options.maybe_preferred_font
+        orelse FontPreference{
+            .path = if (saved.has_font_path) std.mem.span(saved.font_path)
+            else "",
+            .size = if (saved.has_font_size) saved.font_size else 16,
+        }
+    );
     const maybe_font = font.load(
         init.gpa,
         init.io,
         init.environ_map,
-        options.maybe_preferred_font,
+        preferred,
     )
     catch |err| blk: {
         std.log.warn(
@@ -152,7 +166,15 @@ pub fn main(
     {
         loaded_font.deinit(init.gpa);
     };
-    return Runner.run(init.gpa, tuple, options, maybe_font);
+    const fallback_size = if (init.environ_map.get("STUDIOLA_FONT_SIZE"))
+        |raw|
+        std.fmt.parseFloat(f32, raw) catch 0
+    else if (
+        saved.has_font_size
+        and options.maybe_preferred_font == null
+    ) saved.font_size
+    else 0;
+    return Runner.run(init.gpa, tuple, options, maybe_font, fallback_size);
 }
 
 fn is_tuple(
@@ -176,6 +198,7 @@ fn RunnerFor(
         var activities: Tuple = undefined;
         var options: Options = undefined;
         var maybe_font: ?font.Loaded = null;
+        var default_size: f32 = 0;
         var registered: [count]?Registered = @splat(null);
         var frames: u32 = 0;
         var failed: bool = false;
@@ -187,12 +210,14 @@ fn RunnerFor(
             tuple: Tuple,
             opts: Options,
             loaded_font: ?font.Loaded,
+            fallback_size: f32,
         ) u8
         {
             allocator = gpa;
             activities = tuple;
             options = opts;
             maybe_font = loaded_font;
+            default_size = fallback_size;
             frames = 0;
             failed = false;
             initialized = false;
@@ -222,6 +247,7 @@ fn RunnerFor(
         ) void
         {
             // Docking is required by the studio layouts and the dockspace.
+            _ = preferences.apply_theme(preferences.host());
             zgui.Io.set_config_flags(
                 .{ .dock_enable = true, .nav_enable_keyboard = true },
             );
@@ -230,6 +256,13 @@ fn RunnerFor(
                 |loaded|
             {
                 _ = loaded.install();
+            }
+            else if (
+                default_size >= 10
+                and default_size <= 24
+            )
+            {
+                _ = preferences.default_font(default_size);
             }
 
             // ImGui is ready. Create the shared plotting context before the
